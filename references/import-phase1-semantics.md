@@ -6,8 +6,8 @@
 
 - **App 只接收**：当前 App 接收标准 18 列 `standard-ledger-v1` CSV/XLSX，以及 `photo-package-v1` 带图片账单包（ZIP，仅接受 v1 账单）。App 内不做任何第三方/旧账单直导，不解析微信、支付宝、银行、旧 Rstar 等源格式，也不自动创建账户、分类或成员；导入前必须由用户在本地把来源整理为上述标准格式。新版 App 的 v2 读取与导出前预检由后续卡实现，本 Skill 不虚称当前 App 已支持 v2。
 - **固定适配器（有版本与合成夹具）**：只覆盖旧 Rstar CSV（v4/v1/v2/v3）与旧 6 表 XLSX，脚本为 `convert_rstar_legacy_csv.py` / `convert_rstar_legacy_xlsx.py`；同样走 `preview` → 用户本地 `confirm` 输入 `CONFIRM` → `run` → `verify`，不接受 `--yes` 或自动确认。
-- **9 类第三方来源**：微信支付、支付宝、美团、京东、银行对账单、小星记账、钱迹、鲨鱼记账、随手记。全部只在转换 Skill 离线处理：先读 [third-party-headers/README.md](third-party-headers/README.md) 与 [source-mappings.md](source-mappings.md) 的逐表头说明，模型只提 `mapping.draft.json` 草案与待确认项，用户本地 `preview` 逐项 `confirm` 生成 `mapping.confirmed.json`，再由 `safe_convert.py run/verify` 确定性重放；App 不做第三方直导。
-- **不虚称支持**：小星记账当前未纳入固定适配器（缺当前基线依据与合成 xlsx 夹具），不得编造其 adapter 命令/参数；二进制 `.xls` 不支持（报 `adapter_unsupported_xls` / `unsupported_extension`，请先另存为 `.xlsx`）。不要在文档、提示或对话中声称已支持未内置来源；9 类第三方并不等于自动解析所有导出变体。
+- **8 类第三方来源**：微信支付、支付宝、美团、京东、银行对账单、钱迹、鲨鱼记账、随手记。全部只在转换 Skill 离线处理：先读 [third-party-headers/README.md](third-party-headers/README.md) 与 [source-mappings.md](source-mappings.md) 的逐表头说明，模型只提 `mapping.draft.json` 草案与待确认项，用户本地 `preview` 逐项 `confirm` 生成 `mapping.confirmed.json`，再由 `safe_convert.py run/verify` 确定性重放；App 不做第三方直导。
+- **不虚称支持**：不得编造 adapter 命令/参数；二进制 `.xls` 不支持（报 `adapter_unsupported_xls` / `unsupported_extension`，请先另存为 `.xlsx`）。不要在文档、提示或对话中声称已支持未内置来源；8 类第三方并不等于自动解析所有导出变体。
 
 ## 编码与字节
 

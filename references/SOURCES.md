@@ -12,16 +12,16 @@
 - `references/standard-ledger-v2.sha256` ← `docs/import/standard-ledger-v2.sha256`（SHA-256 `1ed8930ea0682a9993068479d77de53548f69adf10ee7559b1ec2d09e117d900`）
 - `references/rstar-account-init-v1.md` ← `docs/import/rstar-account-init-v1.md`（逐字节一致，非冻结账户初始化包规范）
 - `references/source-mappings.md` ← `skills/rstar-ledger-converter/references/source-mappings.md`
-- `references/photo-workflow.md` ← `skills/rstar-ledger-converter/references/photo-workflow.md`
+- `references/photo-workflow.md` ← `skills/rstar-ledger-converter/references/photo-workflow.md`（指向仓库源 Skill 说明的链接改写为包内 `../SKILL.md`）
 - `references/book-context-v1.md` ← `skills/rstar-ledger-converter/references/book-context-v1.md`
 - `references/onboarding.md` ← `skills/rstar-ledger-converter/references/onboarding.md`
 - `references/troubleshooting.md` ← `skills/rstar-ledger-converter/references/troubleshooting.md`
-- `references/third-party-headers/` ← `skills/rstar-ledger-converter/references/third-party-headers/`（9 类第三方逐表头说明）
+- `references/third-party-headers/` ← `skills/rstar-ledger-converter/references/third-party-headers/`（8 类第三方逐表头说明）
 - `examples/` ← `skills/rstar-ledger-converter/examples/`（100% 合成数据；含 `legacy-fixtures/` 与 `third-party-synthetic/`）
 - `templates/` ← `skills/rstar-ledger-converter/templates/`（100% 合成数据；含 `book-context.v1.json` 与 `rstar-account-init-v1.csv`）
 - `test-vectors/` ← `skills/rstar-ledger-converter/test-vectors/`（100% 合成数据；含 v1/v2、photo、account-init、legacy/mapping/third-party 向量）
-- `scripts/` ← `skills/rstar-ledger-converter/scripts/`（Python 3.8+ 纯标准库，零联网；含 v1/v2 校验、账户初始化包校验、h1 导入键助手、固定 legacy 适配器、严格 context 向导与 safe_convert）
-- `SKILL.md` ← `skills/rstar-ledger-converter/SKILL.md`
+- `scripts/` ← `skills/rstar-ledger-converter/scripts/`（Python 3.8+ 纯标准库，零联网；含 v1/v2 校验、账户初始化包校验、h1 导入键助手、固定 legacy 适配器、严格 context 向导、safe_convert 与 9 个合成二进制示例的文本物化脚本）
+- `SKILL.md` ← `skills/rstar-ledger-converter/` 的仓库源 Skill 说明（打包时改名为包内入口 `SKILL.md`）
 - `VERSION` ← `skills/rstar-ledger-converter/VERSION`
 - `LICENSE` ← 仓库根 `LICENSE`（逐字节原样复制，MITNC-1.0）
 - `QUICKSTART.md` ← `docs/skills/quick-start.md`（仅改写相对链接为包内路径或仓库地址）
@@ -31,4 +31,4 @@
 
 ## SkillHub 变体
 
-本目录由 `scripts/package_skillhub.py` 在发布包副本上生成：仅在此副本的 `SKILL.md` frontmatter 注入 `slug`/`version`/`displayName`/`summary`/`license`/`homepage`/`tags`（仓库源 `SKILL.md` 不含平台字段），并按最终内容重算 `SHA256SUMS`。
+本目录由 `scripts/package_skillhub.py` 在发布包副本上生成：仅在此副本的 `SKILL.md` frontmatter 注入 `slug`/`version`/`displayName`/`summary`/`license`/`homepage`/`tags`（仓库源说明文件不含平台字段），并按最终内容重算 `SHA256SUMS`。

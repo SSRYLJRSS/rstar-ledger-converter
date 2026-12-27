@@ -1,6 +1,6 @@
 # 排障：rstar-ledger-converter 常见错误与恢复
 
-本页按「症状/错误码 → 原因 → 修复 → 重跑」组织，配合 [onboarding.md](onboarding.md) 的首次使用步骤阅读；严格上下文规则见 [book-context-v1.md](book-context-v1.md)，v2 版本识别、29 列与 `h1:` 规则见 [standard-ledger-v2.md](standard-ledger-v2.md)，第三方 9 类表头与问用户话术见 [third-party-headers/README.md](third-party-headers/README.md)，图文包流程见 [photo-workflow.md](photo-workflow.md)，图文包 v2 规则见 [photo-package-v2.md](photo-package-v2.md)，账户初始化包规则见 [rstar-account-init-v1.md](rstar-account-init-v1.md)，导入边界、Phase 1 规范化与隐私口径见 [import-phase1-semantics.md](import-phase1-semantics.md)。
+本页按「症状/错误码 → 原因 → 修复 → 重跑」组织，配合 [onboarding.md](onboarding.md) 的首次使用步骤阅读；严格上下文规则见 [book-context-v1.md](book-context-v1.md)，v2 版本识别、29 列与 `h1:` 规则见 [standard-ledger-v2.md](standard-ledger-v2.md)，第三方 8 类表头与问用户话术见 [third-party-headers/README.md](third-party-headers/README.md)，图文包流程见 [photo-workflow.md](photo-workflow.md)，图文包 v2 规则见 [photo-package-v2.md](photo-package-v2.md)，账户初始化包规则见 [rstar-account-init-v1.md](rstar-account-init-v1.md)，导入边界、Phase 1 规范化与隐私口径见 [import-phase1-semantics.md](import-phase1-semantics.md)。
 
 ## 先确认终端与 Python
 
@@ -114,7 +114,7 @@
 | `mapping_not_draft` / `mapping_not_confirmed` | 把已确认文件当草案，或直接拿未确认 `draft` 去 `run`/`verify` | 先 `preview`，再让用户本地运行 `confirm` 生成 `work/receipts/mapping.confirmed.json`，然后 `run` + `verify` |
 | `mapping_confirmation_mismatch` | 确认后改了 mapping、源、表头或 context；或确认记录哈希不符 | 不要手改确认文件；按用户确认内容重做草案→`preview`→`confirm`→`run`/`verify` |
 | `mapping_ambiguity_unconfirmed` / `mapping_ambiguity_requires_new_draft` | 歧义项未逐项确认，或用户选的候选与 `draft_choice` 不同 | 按用户选择修订草案（实现对应规则并更新 `draft_choice`）后重新 `preview`/`confirm`；未确认前保持 `draft` |
-| `mapping_header_hash_mismatch` / `mapping_source_mismatch` / `mapping_source_format_mismatch` | 源表头、源文件字节或格式与 mapping 不一致（表头变了/文件被改） | 重新只读识别实际表头，按 9 类说明重新生成草案并让用户确认；固定适配器表头不匹配时重新导出源，不改 adapter 或 mapping 哈希 |
+| `mapping_header_hash_mismatch` / `mapping_source_mismatch` / `mapping_source_format_mismatch` | 源表头、源文件字节或格式与 mapping 不一致（表头变了/文件被改） | 重新只读识别实际表头，按 8 类说明重新生成草案并让用户确认；固定适配器表头不匹配时重新导出源，不改 adapter 或 mapping 哈希 |
 | `mapping_unbound_column` / `mapping_duplicate_target` / `mapping_missing_target` / `mapping_unknown_enum` / `mapping_unknown_field` / `mapping_incomplete` | 有数据作用的源列未绑定也未忽略、同一源列重复绑定、缺少必需目标绑定、枚举缺失或 schema 字段不合法 | 按 [source-mappings.md](source-mappings.md) 的 `rstar-mapping.v1` 字段约束逐列补齐；源文件没有的列不得写进绑定；不猜未知枚举 |
 | `mapping_header_row_out_of_range` | `source_header_row` 超出源非空记录 | 重新核对说明段后的真实表头行号（第 1 行说明段时写 `2`） |
 | `unknown_exclude_reason` | `exclude_rules[].reason` 不在固定枚举 | 只能用 `closed_order`/`failed_order`/`system_row`/`refund`/`neutral`/`duplicate`/`user_excluded` |
@@ -128,7 +128,7 @@
 
 ## Phase 1 边界、缺失项与隐私
 
-- **Q1 边界**：App 不做第三方/旧账单直导，也不自动建账户/分类/成员；第三方 9 类与旧 Rstar 导出只在转换 Skill 内离线转换。小星记账暂非固定适配器，`.xls` 不支持；不要声称支持尚未内置的适配器。本 Skill 支持 v1/v2 标准账单与按内嵌账本版本识别的 `photo-package-v1`/`photo-package-v2` 图文包（v2 仅普通行可挂图）；App 端可用性以其发布版本为准。
+- **Q1 边界**：App 不做第三方/旧账单直导，也不自动建账户/分类/成员；第三方 8 类与旧 Rstar 导出只在转换 Skill 内离线转换。二进制 `.xls` 不支持；不要声称支持尚未内置的适配器。本 Skill 支持 v1/v2 标准账单与按内嵌账本版本识别的 `photo-package-v1`/`photo-package-v2` 图文包（v2 仅普通行可挂图）；App 端可用性以其发布版本为准。
 - **缺失项清单**：`safe_convert.py missing-items --source <源> --mapping <draft-or-confirmed.json> --context <严格 ctx> [--out <本地 json>]` 只读输出确定性 `rstar-missing-items.v1` 本地 JSON（最多 200 项），列账户/大类/小类/成员/币种缺项、歧义候选 `ambiguous:true`/`candidates` 与跨父组同名冲突；行级判定与严格校验对齐，坏日期/金额/快照/汇率/不支持币种等整行跳过；借贷行带 `借贷对方` 而 strict context 缺 `members` 键报 `context_incomplete`。不自动建项、不写 App 数据库/账本；固定适配器、`safe_convert.py`、`missing-items` 与 v1 输出不承载 `h1:` 或重复/冲突报告。v2 文件校验与 `import_key.py make/validate/report` 提供 `h1:` 生成/校验/文件内重复报告；图文包 v1/v2 脚本只做本地文件制作与校验，不导出 App 账本、不写 App 数据库、不实现 App 导出前预检；重复/冲突默认整单拒绝、无跳过/覆盖。
 - **公式样文本**：以 `= + - @` 开头的正常文本字段按普通文本保存/校验，XLSX 写文本单元格而非 `<f>` 公式，可安全往返；公式单元格 `<f>` 本身仍报 `formula_not_allowed`。
 - **隐私**：错误、报告与缺失项摘要不回显源原文、备注、逐行金额、账户/卡号、订单号、名称、个人/绝对路径或损坏 `img_json`；receipt 不回显源原文/备注/逐行金额/账户卡号/订单号/名称/绝对路径，但按设计含行数、排除计数与 `total_amount_cents` 总金额等聚合摘要，分享前请脱敏。缺项名称只写入显式本地 JSON，不进入错误 JSON、receipt 或日志。脚本本地离线、零联网、零上传；模型只提草案与问题，真实数据先取得明确同意并脱敏，用户本地确认后才由脚本重放。

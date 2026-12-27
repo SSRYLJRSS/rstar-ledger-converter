@@ -3,7 +3,7 @@
   "note": "Item 94 C6b 合成 mapping 草案→用户确认→确定性重放向量。全部路径与值均为仓库内合成样例，不含真实账单；正例使用钱迹合成夹具与预计算 draft，自测会按实际源/context 字节复核指纹。",
   "positive": [
     {
-      "id": "qianji-nine-class-mapping-flow",
+      "id": "qianji-mapping-flow",
       "source": "examples/third-party-synthetic/qianji.csv",
       "draft": "examples/third-party-synthetic/qianji.mapping.draft.json",
       "context": "examples/sample-ledger-context.json",

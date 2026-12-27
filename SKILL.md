@@ -1,11 +1,11 @@
 ---
 name: rstar-ledger-converter
-description: "把第三方账单和旧版 Rstar 导出转换为冻结的 18 列 standard-ledger-v1 CSV/XLSX，支持 29 列 standard-ledger-v2 离线校验、无损互转与 h1: 导入键生成，并提供 photo-package-v1 与 photo-package-v2 图文包的导入制作、导出制作与离线校验，以及 rstar-account-init-v1 账户初始化包模板与离线校验（只处理账户实体，不导流水、不写账本、不支持多币种；本地离线、Python 3.8+ 零依赖）。两条路径：固定适配器（有版本与合成夹具）自动转换旧 Rstar CSV（v4/v1/v2/v3）、旧 6 表 XLSX；小星记账先补当前基线依据与合成夹具后再纳入固定适配器。微信支付、支付宝、美团、京东、银行对账单、小星记账、钱迹、鲨鱼记账、随手记 共 9 类第三方来源在 Skill 内提供逐表头说明 + mapping 草案 + 用户确认 + 脚本重放；模型只提草案，不确定即问用户，不猜歧义或编造未出现列；App 不做第三方直导。"
+description: "把第三方账单和旧版 Rstar 导出转换为冻结的 18 列 standard-ledger-v1 CSV/XLSX，支持 29 列 standard-ledger-v2 离线校验、无损互转与 h1: 导入键生成，并提供 photo-package-v1 与 photo-package-v2 图文包的导入制作、导出制作与离线校验，以及 rstar-account-init-v1 账户初始化包模板与离线校验（只处理账户实体，不导流水、不写账本、不支持多币种；本地离线、Python 3.8+ 零依赖）。两条路径：固定适配器（有版本与合成夹具）自动转换旧 Rstar CSV（v4/v1/v2/v3）、旧 6 表 XLSX；微信支付、支付宝、美团、京东、银行对账单、钱迹、鲨鱼记账、随手记 共 8 类第三方来源在 Skill 内提供逐表头说明 + mapping 草案 + 用户确认 + 脚本重放；模型只提草案，不确定即问用户，不猜歧义或编造未出现列；App 不做第三方直导。"
 compatibility: "Python 3.8+ 标准库，零第三方依赖、零联网；在本地终端运行，脚本不自动安装依赖。"
 slug: rstar-ledger-converter
-version: 1.4.0
+version: 1.5.0
 displayName: "R星账单转换"
-summary: "固定适配器转换旧 R 星导出；9 类第三方走逐表头说明+mapping 草案+用户确认+脚本重放，App 不做第三方直导；本地离线脚本校验 18 列 v1 与 29 列 v2 标准账单、生成 h1: 导入键、校验 photo-package-v1/v2 图文包，并提供 rstar-account-init-v1 账户初始化包模板与离线校验。"
+summary: "固定适配器转换旧 R 星导出；8 类第三方走逐表头说明+mapping 草案+用户确认+脚本重放，App 不做第三方直导；本地离线脚本校验 18 列 v1 与 29 列 v2 标准账单、生成 h1: 导入键、校验 photo-package-v1/v2 图文包，并提供 rstar-account-init-v1 账户初始化包模板与离线校验。"
 license: LicenseRef-MITNC-1.0
 homepage: https://github.com/SSRYLJRSS/rstar-jizhang
 tags: ["rstar", "ledger", "csv", "xlsx", "agent-skill"]
@@ -23,6 +23,7 @@ tags: ["rstar", "ledger", "csv", "xlsx", "agent-skill"]
 
 1. **检查 Python（不自动安装）**：Python 3.8+；没有时先说明并取得明确请求再安装，Skill 不联网、不安装、不 pip。运行 `py -3 --version` 或 `python3 --version`。
 2. **在解压后的 Skill 根目录先跑合成示例**（仓库根把 `scripts` 换成 `skills/rstar-ledger-converter/scripts`；Windows 可用 `py -3` 并把 `/` 换 `\`）：
+   解压包首次使用先运行 `python3 scripts/materialize_examples.py --out examples`（Windows `py -3 scripts\materialize_examples.py --out examples`）物化 9 个合成二进制示例；详情见 onboarding。
 
    ```powershell
    py -3 scripts\self_test.py --root .
@@ -40,7 +41,7 @@ tags: ["rstar", "ledger", "csv", "xlsx", "agent-skill"]
 
    成功判据：`self_test.py` 退出码 `0`，输出四行规范 SHA 与 `self_test (packed): PASS (...)`，精确值与计数见 [references/onboarding.md](references/onboarding.md)；三校验命令退出 `0` 且 `ok:true`；缺 `--ledger-context` 退 `2` 并输出 `context_required`。
 3. **隔离工作区与严格 context**：源文件只读，工作文件放 `work/`、mapping/receipt 放 `work/receipts/`；`rstar-book-context.v1` 格式见 [references/book-context-v1.md](references/book-context-v1.md)、模板 [templates/book-context.v1.json](templates/book-context.v1.json)，推荐用 `py -3 scripts\make_book_context.py --out work\book-context.v1.json` 生成。五个表格/图文/账户初始化校验命令必须带 `--ledger-context`；`safe_convert.py` 的 `preview`/`confirm`/`run`/`verify` 必须带 `--context`；缺 context 退 `2` 并报 `context_required`。
-4. **先选来源路径**：旧 Rstar CSV（v4/v1/v2/v3）与旧 6 表 XLSX 走固定适配器 `convert_rstar_legacy_csv.py` / `convert_rstar_legacy_xlsx.py`（`preview` → `confirm` 逐项确认并输入 `CONFIRM` → `run` → `verify`，不接受 `--yes`；命令见 [references/onboarding.md](references/onboarding.md) 第 3 步，表头见 [references/source-mappings.md](references/source-mappings.md)；小星记账待补依据与夹具，`.xls` 不支持）。9 类第三方走 [references/third-party-headers/README.md](references/third-party-headers/README.md) 的逐表头说明 + `mapping.draft.json` → 本地 `preview`（逐列绑定、全部歧义与前后 20 行）→ 用户逐项 `confirm` 生成 `mapping.confirmed.json` → `safe_convert.py run`/`verify` 重放。不确定就问用户，不猜歧义、不编造未出现列；App 不做第三方直导。
+4. **先选来源路径**：旧 Rstar CSV（v4/v1/v2/v3）与旧 6 表 XLSX 走固定适配器 `convert_rstar_legacy_csv.py` / `convert_rstar_legacy_xlsx.py`（`preview` → `confirm` 逐项确认并输入 `CONFIRM` → `run` → `verify`，不接受 `--yes`；命令见 [references/onboarding.md](references/onboarding.md) 第 3 步，表头见 [references/source-mappings.md](references/source-mappings.md)；二进制 `.xls` 不支持）。8 类第三方走 [references/third-party-headers/README.md](references/third-party-headers/README.md) 的逐表头说明 + `mapping.draft.json` → 本地 `preview`（逐列绑定、全部歧义与前后 20 行）→ 用户逐项 `confirm` 生成 `mapping.confirmed.json` → `safe_convert.py run`/`verify` 重放。不确定就问用户，不猜歧义、不编造未出现列；App 不做第三方直导。
 5. **生成、严格校验、最终重算**：只有确认的 mapping 才能 `safe_convert.py run`/`verify`（receipt 在 `work/receipts/`；`verify` 从源+确认 mapping+严格 context 重算，手写/篡改 receipt 必失败）。标准表最终过 `validate_ledger_table.py ... --ledger-context ... --json`；图文包 build/export/validate 带 `--ledger-context`；账户初始化包用模板后过 `validate_account_init.py ... --ledger-context ... --json`。
 6. **导入前验收**：命令带严格 `--ledger-context` 且 0 错；`safe_convert.py verify` 退出 `0` 且 `verdict:"ok"`；源 SHA 未变、行数守恒、receipt 最终；`draft`/缺 context/无 receipt 不入 App；清单见 [references/onboarding.md](references/onboarding.md) 第 6 步与 [references/troubleshooting.md](references/troubleshooting.md)。
 
@@ -49,7 +50,7 @@ tags: ["rstar", "ledger", "csv", "xlsx", "agent-skill"]
 - **零联网/零依赖/零子进程/只读**：脚本仅用 Python 3.8+ 标准库，不发起网络请求、不启动子进程、不修改源；错误/报告/缺项已脱敏，不回显原始备注、金额、账户/分类/成员名、订单号、键值、初始化包单元格/图标/路径或损坏 `img_json` 原文。
 - **云端**：对话受服务商条款约束；敏感账单优先本地离线模型，不上传原始内容。
 - **禁传真实数据**：示例/图片 100% 合成；勿把真实账单、截图、备注、卡号、订单号、个人路径或令牌写入对话/示例/提交；云端 AI 读图须主人明确同意。
-- **真实能力**：固定适配器限旧 Rstar CSV/旧 6 表；小星待补依据与夹具；9 类第三方须 mapping 草案→用户确认→脚本重放；App 不做第三方直导。
+- **真实能力**：固定适配器限旧 Rstar CSV/旧 6 表；8 类第三方须 mapping 草案→用户确认→脚本重放；App 不做第三方直导。
 
 ## Phase 1 导入边界与规范化（必读）
 
@@ -73,9 +74,9 @@ tags: ["rstar", "ledger", "csv", "xlsx", "agent-skill"]
 
 以下支持来源、能力与限制由 `scripts/skill-capabilities.json`（capability manifest）生成；修改来源或边界须同步清单并通过门禁。
 
-- 固定适配器（有版本与合成夹具）：自动转换旧 Rstar CSV（v4/v1/v2/v3）、旧 6 表 XLSX；小星记账先补当前基线依据与合成夹具后再纳入固定适配器。
-- 第三方 9 类（逐表头说明 + mapping 草案 + 用户确认 + 脚本重放；App 不做第三方直导）：微信支付、支付宝、美团、京东、银行对账单、小星记账、钱迹、鲨鱼记账、随手记。
-- 能力：standard-ledger-v1 18 列与 standard-ledger-v2 29 列 CSV/XLSX 校验与无损互转；h1: 导入键生成/校验与文件内重复报告（v1 输出不承载 h1:）；固定适配器（有版本与合成夹具）转换旧 Rstar CSV 与旧 6 表 XLSX（小星记账待补依据+夹具）；9 类第三方来源逐表头说明 + mapping 草案 + 用户确认 + 脚本重放；photo-package-v1 与 photo-package-v2 图文包制作、导出与离线校验（按内嵌账本版本识别，v2 仅普通行可挂图）；rstar-account-init-v1 账户初始化包模板与离线校验（严格 9 列、8 类账户、仅主币、期初与信用卡字段规则；只做本地文件校验）。
+- 固定适配器（有版本与合成夹具）：自动转换旧 Rstar CSV（v4/v1/v2/v3）、旧 6 表 XLSX。
+- 第三方 8 类（逐表头说明 + mapping 草案 + 用户确认 + 脚本重放；App 不做第三方直导）：微信支付、支付宝、美团、京东、银行对账单、钱迹、鲨鱼记账、随手记。
+- 能力：standard-ledger-v1 18 列与 standard-ledger-v2 29 列 CSV/XLSX 校验与无损互转；h1: 导入键生成/校验与文件内重复报告（v1 输出不承载 h1:）；固定适配器（有版本与合成夹具）转换旧 Rstar CSV 与旧 6 表 XLSX；8 类第三方来源逐表头说明 + mapping 草案 + 用户确认 + 脚本重放；photo-package-v1 与 photo-package-v2 图文包制作、导出与离线校验（按内嵌账本版本识别，v2 仅普通行可挂图）；rstar-account-init-v1 账户初始化包模板与离线校验（严格 9 列、8 类账户、仅主币、期初与信用卡字段规则；只做本地文件校验）。
 - 限制：模型只提 mapping 草案，未确认草案仅标 draft，不能交付；不猜歧义金额/日期，不编造源文件未出现的列；App 不做第三方直导；v2 与 photo-package-v2 只做本地文件校验与转换；脚本不导出 App 账本、不写 App 数据库、不实现 App 导出前预检；rstar-account-init-v1 只提供模板、离线校验与教程，不实现 App 预检/提交/导出、不建账户/不写库、不支持多币种或与流水同事务合并；所有表格/photo/账户初始化校验命令必须带严格 --ledger-context，不保留无 context 通过路径；脚本零第三方依赖、零联网、零子进程、只读输入。
 
 ## 4 步转换 SOP
@@ -84,7 +85,7 @@ tags: ["rstar", "ledger", "csv", "xlsx", "agent-skill"]
 
 先只读看源文件表头与前几行确定来源格式（见 [source-mappings.md](references/source-mappings.md) 与 [third-party-headers/README.md](references/third-party-headers/README.md)）。
 
-- **先选路径**：旧 Rstar CSV / 旧 6 表 XLSX 走固定适配器；9 类第三方走「逐表头说明 + mapping 草案 + 用户确认 + 脚本重放」；App 不做第三方直导。源文件只读；加密/专有/受口令保护格式请用户自行导出明文 CSV/XLSX。
+- **先选路径**：旧 Rstar CSV / 旧 6 表 XLSX 走固定适配器；8 类第三方走「逐表头说明 + mapping 草案 + 用户确认 + 脚本重放」；App 不做第三方直导。源文件只读；加密/专有/受口令保护格式请用户自行导出明文 CSV/XLSX。
 - **不猜未确认字段**：列含义不明确、账户无法对应、大类缺失、转账对方不清或收支方向存疑时必须列为待用户确认项，禁止臆造账户/分类/金额。
 - 提醒用户处理：交易关闭/取消/失败订单、系统余额调整行、当前账本无法归属主币的 3 位小数币种（`KWD`/`BHD`/`OMR`/`JOD`/`TND`/`LYD`/`IQD`）等。
 

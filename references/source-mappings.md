@@ -4,9 +4,9 @@
 > 第三方 App 各版本导出列名与列序可能不同，转换前必须先只读查看用户实际文件的说明段/表头行与前几行样本。
 > 凡源文件缺失且无法唯一推断的信息（如目标账户、目标大类、交易对方账户、缺失时间、外币汇率与主币金额），一律列为**待用户确认**，不得臆造或猜默认值。
 >
-> **转换能力真相**：App 只接收 18 列标准 `standard-ledger-v1` CSV/XLSX 与 `photo-package-v1` 图文包，不做第三方/旧账单直导，不自动建账户/分类/成员；固定适配器（有版本与合成夹具）只服务旧 Rstar CSV 与旧 6 表 XLSX；小星记账先补当前基线依据与合成夹具后再另卡纳入固定适配器（不支持二进制 `.xls`）。9 类第三方来源（微信支付、支付宝、美团、京东、银行对账单、小星记账、钱迹、鲨鱼记账、随手记）与旧 Rstar 转换一律在转换 Skill 本机离线完成：第三方走「逐表头说明 + mapping 草案 + 用户确认 + 脚本重放」；模型只提草案和问题，不直接生成/交付最终 18 列，不确定即问用户。
+> **转换能力真相**：App 只接收 18 列标准 `standard-ledger-v1` CSV/XLSX 与 `photo-package-v1` 图文包，不做第三方/旧账单直导，不自动建账户/分类/成员；固定适配器（有版本与合成夹具）只服务旧 Rstar CSV 与旧 6 表 XLSX（不支持二进制 `.xls`）。8 类第三方来源（微信支付、支付宝、美团、京东、银行对账单、钱迹、鲨鱼记账、随手记）与旧 Rstar 转换一律在转换 Skill 本机离线完成：第三方走「逐表头说明 + mapping 草案 + 用户确认 + 脚本重放」；模型只提草案和问题，不直接生成/交付最终 18 列，不确定即问用户。
 >
-> **工具边界**：`scripts/csv_xlsx_convert.py` **仅用于在 18 列标准 CSV 与标准 XLSX（工作表名 `账单`）之间无损互转**，不直接解析旧 6 表 XLSX 或第三方格式。旧 Rstar CSV/旧 6 表由固定适配器按版本与合成夹具确定性转换；小星与第三方按表头说明生成 `mapping.draft.json`，用户逐项确认后由本地工具生成 `mapping.confirmed.json`，再由 `safe_convert.py run/verify` 重放；所有校验命令均须带完整严格 `--ledger-context`（以当前脚本与门禁口径为准）。
+> **工具边界**：`scripts/csv_xlsx_convert.py` **仅用于在 18 列标准 CSV 与标准 XLSX（工作表名 `账单`）之间无损互转**，不直接解析旧 6 表 XLSX 或第三方格式。旧 Rstar CSV/旧 6 表由固定适配器按版本与合成夹具确定性转换；第三方按表头说明生成 `mapping.draft.json`，用户逐项确认后由本地工具生成 `mapping.confirmed.json`，再由 `safe_convert.py run/verify` 重放；所有校验命令均须带完整严格 `--ledger-context`（以当前脚本与门禁口径为准）。
 >
 > **账户初始化包不是第三方映射**：`rstar-account-init-v1` 是独立的 9 列账户清单 CSV（账户实体，不是流水表、不导分类/成员/币种/预算，也不走 `rstar-mapping.v1` 或固定适配器）；规范见 [rstar-account-init-v1.md](rstar-account-init-v1.md)，模板 `templates/rstar-account-init-v1.csv`，离线校验用 `scripts/validate_account_init.py <csv> --ledger-context <ctx.json> --json`。不要把它当第三方表头映射，也不要编造卡号、到期日、共享额度组等未支持列；v1 仅支持主币，不新建/更新多币种账户，导出同名阻断（`account_export_duplicate_name`）与顺序导入边界由 App 处理。
 >
@@ -17,14 +17,14 @@
 1. [路径与表头规则](#1-路径与表头规则)
 2. [Rstar 旧 CSV（v4 / v1 / v2 / v3）](#2-rstar-旧-csvv4--v1--v2--v3)
 3. [Rstar 旧 6 表 XLSX（10 列）](#3-rstar-旧-6-表-xlsx10-列)
-4. [9 类第三方来源逐表头说明索引](#4-9-类第三方来源逐表头说明索引)
+4. [8 类第三方来源逐表头说明索引](#4-8-类第三方来源逐表头说明索引)
 
 ---
 
 ## 1. 路径与表头规则
 
-- **固定适配器层**（有版本、有仓库依据、有合成源夹具与期望向量）：只覆盖旧 Rstar CSV（v4/v1/v2/v3）与旧 6 表 XLSX；小星记账待补依据+夹具后另卡纳入。实际表头必须精确等于该 adapter 版本的期望表头与列序；多列、少列、改名、重排、未知表头直接拒绝（如 `adapter_header_mismatch`/`adapter_missing_header`/`adapter_unexpected_header`），不自动修正，不退到 generic。
-- **generic mapping 层**（9 类第三方）：显式允许改名/重排，但必须满足：mapping 的头部哈希等于实际表头；每个目标数据相关列有绑定；每个有数据作用的源列必须被绑定或列入 `ignored_columns` 并说明原因；未绑定但有作用的源列、重复绑定、冲突映射、未知枚举一律拒绝（如 `mapping_header_hash_mismatch`/`mapping_unbound_column`/`mapping_duplicate_target`）。实际表头未出现的列绝不能写入绑定。
+- **固定适配器层**（有版本、有仓库依据、有合成源夹具与期望向量）：只覆盖旧 Rstar CSV（v4/v1/v2/v3）与旧 6 表 XLSX。实际表头必须精确等于该 adapter 版本的期望表头与列序；多列、少列、改名、重排、未知表头直接拒绝（如 `adapter_header_mismatch`/`adapter_missing_header`/`adapter_unexpected_header`），不自动修正，不退到 generic。
+- **generic mapping 层**（8 类第三方）：显式允许改名/重排，但必须满足：mapping 的头部哈希等于实际表头；每个目标数据相关列有绑定；每个有数据作用的源列必须被绑定或列入 `ignored_columns` 并说明原因；未绑定但有作用的源列、重复绑定、冲突映射、未知枚举一律拒绝（如 `mapping_header_hash_mismatch`/`mapping_unbound_column`/`mapping_duplicate_target`）。实际表头未出现的列绝不能写入绑定。
 - **确认与重放**：模型只生成 `work/receipts/mapping.draft.json`（`status: "draft"`、`confirmations: []`）；用户通过本地向导预览前 20 行、逐列绑定与全部歧义项并逐项确认后，生成 `work/receipts/mapping.confirmed.json`；随后由 `safe_convert.py run/verify` 确定性重放与验收。未确认草案不能当 final 交付；用户未答复时必须暂停，不猜默认。
 - 两类的正/负测试向量分开记录；不能把「表头改名/重排」同时写成固定适配器负例和 generic mapping 通过前置条件。
 - **账户初始化包不在上述两层内**：`rstar-account-init-v1` 只做账户实体清单（严格 `#rstar-account-init-v1` 标记 + 精确 9 列 `名称,类型,图标,币种,期初余额,信用卡额度,账单日,还款日,计入净资产`），没有第三方逐表头 mapping 草案/确认流程；只允许主币、不编造卡号/到期日/共享额度组等未支持列，不使用 `csv_xlsx_convert.py` 改写标记/表头，也不与流水同事务合并导入。
@@ -79,7 +79,7 @@
 
 **合成正例/向量**：[examples/third-party-synthetic/qianji.mapping.draft.json](../examples/third-party-synthetic/qianji.mapping.draft.json) 对应钱迹合成夹具 `qianji.csv` 与 `examples/sample-ledger-context.json`（`source_header_row: 2`、5 个歧义项、逐项确认后才 run/verify）；完整正负样本清单见 [test-vectors/mapping-cases.json](../test-vectors/mapping-cases.json)。
 
-> 9 类来源文档（`references/third-party-headers/*.md`）中的“mapping 草案示例”表格与 `test-vectors/third-party-header-cases.json` 的 `bindings`/`ignored_columns`/`must_confirm` 是可读草案说明；真正交给脚本的每个 mapping 必须符合上述 `rstar-mapping.v1` 字段，且每个实际源表头列恰好绑定一次或列入 `ignored_columns` 并写理由。银行对账单向量的 `币种` 只作绑定候选，不再同时列入 `ignored_columns`。
+> 8 类来源文档（`references/third-party-headers/*.md`）中的“mapping 草案示例”表格与 `test-vectors/third-party-header-cases.json` 的 `bindings`/`ignored_columns`/`must_confirm` 是可读草案说明；真正交给脚本的每个 mapping 必须符合上述 `rstar-mapping.v1` 字段，且每个实际源表头列恰好绑定一次或列入 `ignored_columns` 并写理由。银行对账单向量的 `币种` 只作绑定候选，不再同时列入 `ignored_columns`。
 
 ---
 
@@ -133,7 +133,7 @@
 
 固定适配器：`scripts/convert_rstar_legacy_xlsx.py`（共享引擎同上）；`adapter_id: legacy-rstar-6sheet-xlsx`、`adapter_version: 1.0.0`、`source_version: 6sheet`。只读取 `.xlsx` 源字节并需要严格 `rstar-book-context.v1`；`.xls` 明确不支持，报 `adapter_unsupported_xls`（不会读取二进制 `.xls` 内容）；其他扩展名报 `unsupported_extension`。输出同样只有标准 18 列 CSV/XLSX，不含 v2 导入键等内部列。
 
-历史格式依据：ADR-0081 §12 的旧 10 列记录与 [examples/legacy-fixtures/](../examples/legacy-fixtures/) 的合成 6 表源/期望输出；当前基线 `crates/rstar-storage/src/xlsx_export.rs` 已改写为标准单表 `账单` 18 列导出，旧 `xxjz_import/` 已删除，二者都不能当作旧 6 表当前实现证据。正/负向量见 [test-vectors/legacy-adapter-cases.json](../test-vectors/legacy-adapter-cases.json)。
+历史格式依据：ADR-0081 §12 的旧 10 列记录与 [examples/legacy-fixtures/](../examples/legacy-fixtures/) 的合成 6 表源/期望输出；当前基线 `crates/rstar-storage/src/xlsx_export.rs` 已改写为标准单表 `账单` 18 列导出，旧六表导入实现已删除，二者都不能当作旧 6 表当前实现证据。正/负向量见 [test-vectors/legacy-adapter-cases.json](../test-vectors/legacy-adapter-cases.json)。
 
 旧格式必须包含且仅包含 6 张工作表：`支出`、`收入`、`转账`、`借贷`、`应付`、`应收`；每张表前 10 列表头必须精确为：
 
@@ -158,11 +158,9 @@
 
 CLI 子命令、两段确认与确认文件 schema、原子发布、receipt 快照与 `verify` 重算字节校验均与 §2 相同，只是脚本为 `convert_rstar_legacy_xlsx.py`，且 `confirm` 的输入项仅为表内退款线索（若有）与最终 `CONFIRM`；无确认项时仍必须输入 `CONFIRM`，不存在 `--yes` 或自动确认开关。
 
-> 小星记账：当前不建立固定适配器；其旧 6 表名称/列名仅作 `references/third-party-headers/xiaoxing.md` 的只读识别与 mapping 草案参考，待补齐当前基线证据与合成夹具后另卡纳入固定适配器。`.xls` 明确不支持。9 类第三方来源仍走本文 §4 的逐表头说明 + mapping 草案 + 用户确认 + `safe_convert.py` 重放路径。
-
 ---
 
-## 4. 9 类第三方来源逐表头说明索引
+## 4. 8 类第三方来源逐表头说明索引
 
 第三方来源不是自动解析承诺，统一按 [references/third-party-headers/README.md](third-party-headers/README.md) 的「只读识别 → 逐列绑定草案 → 歧义问用户 → 用户确认后脚本重放」执行；每类均含导出形态、逐表头清单（原列名/含义/别名/单元格格式/约束/过滤与退款等底线）、问用户话术、mapping 草案示例与合成夹具/向量：
 
@@ -171,9 +169,8 @@ CLI 子命令、两段确认与确认文件 schema、原子发布、receipt 快�
 3. [美团](third-party-headers/meituan.md)
 4. [京东](third-party-headers/jd.md)
 5. [银行对账单](third-party-headers/bank-statement.md)
-6. [小星记账](third-party-headers/xiaoxing.md)（旧 6 表列名只作识别参考；当前基线待补依据+夹具，不支持 `.xls`）
-7. [钱迹](third-party-headers/qianji.md)
-8. [鲨鱼记账](third-party-headers/shayu.md)
-9. [随手记](third-party-headers/shouji.md)
+6. [钱迹](third-party-headers/qianji.md)
+7. [鲨鱼记账](third-party-headers/shayu.md)
+8. [随手记](third-party-headers/shouji.md)
 
 第三方说明中标注「常见可能名称/按实际表头识别」的列名都不是已证实导出列；只能按用户实际文件逐列核对，源文件没有出现的列不得写入 mapping，歧义金额/日期/账户/分类/状态/退款/币种必须暂停问用户。

@@ -1,6 +1,6 @@
-# 第三方 9 类来源逐表头说明（总览与通用规则）
+# 第三方 8 类来源逐表头说明（总览与通用规则）
 
-> 适用 Skill：`rstar-ledger-converter`。本目录说明 9 类第三方账单导出形态、逐表头含义/别名/单元格格式/约束与过滤底线、不确定时的问用户话术、mapping 草案示例及合成夹具/向量。
+> 适用 Skill：`rstar-ledger-converter`。本目录说明 8 类第三方账单导出形态、逐表头含义/别名/单元格格式/约束与过滤底线、不确定时的问用户话术、mapping 草案示例及合成夹具/向量。
 >
 > **不是自动解析承诺**：本 Skill 当前不内置第三方账单解析器，App 也不提供第三方账单直导入口。第三方来源一律走「只读查看实际表头 → 逐表头说明判断列对应 → 生成 `mapping.draft.json` → 用户逐项确认并生成 `mapping.confirmed.json` → `safe_convert.py run/verify` 确定性重放与验收」。模型只提草案与问题，不猜歧义金额/日期，不编造源文件未出现的列，不直接写最终 18 列。
 >
@@ -8,11 +8,11 @@
 
 ## 两类路径与边界
 
-- **固定适配器**：仅服务有版本、有仓库依据且有合成源夹具/期望向量的来源——旧 Rstar CSV（v4/v1/v2/v3）与旧 6 表 XLSX；小星记账先补当前基线依据与合成夹具后再另卡立项，当前不把旧文档列名当成已实现固定适配器，也不支持二进制 `.xls`。
-- **第三方 9 类**：微信支付、支付宝、美团、京东、银行对账单、小星记账、钱迹、鲨鱼记账、随手记。全部按本目录说明走「表头说明 + mapping 草案 + 用户确认 + 脚本重放」，不因暂无固定解析脚本而省略或拒绝说明。
+- **固定适配器**：仅服务有版本、有仓库依据且有合成源夹具/期望向量的来源——旧 Rstar CSV（v4/v1/v2/v3）与旧 6 表 XLSX；不支持二进制 `.xls`。
+- **第三方 8 类**：微信支付、支付宝、美团、京东、银行对账单、钱迹、鲨鱼记账、随手记。全部按本目录说明走「表头说明 + mapping 草案 + 用户确认 + 脚本重放」，不因暂无固定解析脚本而省略或拒绝说明。
 - **目标格式**：冻结的 [standard-ledger-v1.md](../standard-ledger-v1.md) 18 列标准单表（CSV 或工作表名 `账单` 的 XLSX）；列序与值域不变。所有表格校验命令均须带完整严格 `--ledger-context`（以当前脚本与门禁口径为准）。
 
-## 9 类来源文档与合成样例索引
+## 8 类来源文档与合成样例索引
 
 | 来源 | 依据状态 | 逐表头说明 | 合成表头样例 | 向量 |
 |---|---|---|---|---|
@@ -21,7 +21,6 @@
 | 美团 | 仓库无依据且公开文档未确认固定列名：常见可能名称/按实际表头识别 | [meituan.md](meituan.md) | [meituan.csv](../../examples/third-party-synthetic/meituan.csv) | [third-party-header-cases.json](../../test-vectors/third-party-header-cases.json) |
 | 京东 | 仓库无依据且公开文档未确认固定列名：常见可能名称/按实际表头识别 | [jd.md](jd.md) | [jd.csv](../../examples/third-party-synthetic/jd.csv) | [third-party-header-cases.json](../../test-vectors/third-party-header-cases.json) |
 | 银行对账单 | 各行格式差异大，无固定列名：按实际表头识别 | [bank-statement.md](bank-statement.md) | [bank-statement.csv](../../examples/third-party-synthetic/bank-statement.csv) | [third-party-header-cases.json](../../test-vectors/third-party-header-cases.json) |
-| 小星记账 | 仓库历史文档/ADR-0067 记录六表列名参考；当前基线待补依据+夹具，不支持 `.xls` | [xiaoxing.md](xiaoxing.md) | [xiaoxing.json](../../examples/third-party-synthetic/xiaoxing.json) | [third-party-header-cases.json](../../test-vectors/third-party-header-cases.json) |
 | 钱迹 | 仓库无依据且公开文档未确认固定列名：常见可能名称/按实际表头识别 | [qianji.md](qianji.md) | [qianji.csv](../../examples/third-party-synthetic/qianji.csv) | [third-party-header-cases.json](../../test-vectors/third-party-header-cases.json) |
 | 鲨鱼记账 | 仓库无依据且公开文档未确认固定列名：常见可能名称/按实际表头识别 | [shayu.md](shayu.md) | [shayu.csv](../../examples/third-party-synthetic/shayu.csv) | [third-party-header-cases.json](../../test-vectors/third-party-header-cases.json) |
 | 随手记 | 仓库无依据且公开文档未确认固定列名：常见可能名称/按实际表头识别 | [shouji.md](shouji.md) | [shouji.csv](../../examples/third-party-synthetic/shouji.csv) | [third-party-header-cases.json](../../test-vectors/third-party-header-cases.json) |
@@ -54,7 +53,7 @@
 
 ## 通用问用户话术模板（可复制）
 
-以下模板适用全部 9 类；具体来源的额外问题见各自文件。**未答复时统一回复/动作：暂停生成，保持 `draft`，不产出 `confirmed`/final，不猜默认值。**
+以下模板适用全部 8 类；具体来源的额外问题见各自文件。**未答复时统一回复/动作：暂停生成，保持 `draft`，不产出 `confirmed`/final，不猜默认值。**
 
 ```text
 【确认账户】源文件的「{支付方式/账户列}」值「{值}」应映射到目标账本哪个账户？
@@ -155,4 +154,4 @@
 }
 ```
 
-> 草案中的 `confirmations` 必须为 `[]`；模型不得代写确认记录。用户通过 `safe_convert.py preview` 看全部歧义与前后各 20 行预览，再由 `safe_convert.py confirm` 逐项选择候选并输入 `CONFIRM` 后，本地向导才写出带 `confirmations` 的 `mapping.confirmed.json`；随后 `safe_convert.py run/verify` 确定性重放与验收。9 类说明中 `bindings`/`must_confirm` 等中文表格仅是草案说明，机器文件以 `source-mappings.md` 的 schema 为准。
+> 草案中的 `confirmations` 必须为 `[]`；模型不得代写确认记录。用户通过 `safe_convert.py preview` 看全部歧义与前后各 20 行预览，再由 `safe_convert.py confirm` 逐项选择候选并输入 `CONFIRM` 后，本地向导才写出带 `confirmations` 的 `mapping.confirmed.json`；随后 `safe_convert.py run/verify` 确定性重放与验收。8 类说明中 `bindings`/`must_confirm` 等中文表格仅是草案说明，机器文件以 `source-mappings.md` 的 schema 为准。

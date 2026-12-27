@@ -8,7 +8,7 @@
 
 ## 导入边界与 Phase 1 口径（必读）
 
-- **Q1 边界**：App **不做第三方/旧账单直导**，也不自动建账户/分类/成员；第三方 9 类与旧 Rstar CSV/旧 6 表 XLSX 一律由转换 Skill 在本机离线转换，小星记账暂不是固定适配器，`.xls` 不支持。本 Skill 支持 18 列 v1 与 29 列 v2 标准账单，以及按内嵌账本版本识别的 `photo-package-v1`（18 列 v1 账本）与 `photo-package-v2`（版本标记 + 29 列 v2 账本；只有 `普通` 行允许挂图，`退款子单`/`退款差额` 行拒绝 `PHOTO_PKG_ERR:photo_row_not_allowed`）；App 端可用性以其发布版本为准。
+- **Q1 边界**：App **不做第三方/旧账单直导**，也不自动建账户/分类/成员；第三方 8 类与旧 Rstar CSV/旧 6 表 XLSX 一律由转换 Skill 在本机离线转换，二进制 `.xls` 不支持。本 Skill 支持 18 列 v1 与 29 列 v2 标准账单，以及按内嵌账本版本识别的 `photo-package-v1`（18 列 v1 账本）与 `photo-package-v2`（版本标记 + 29 列 v2 账本；只有 `普通` 行允许挂图，`退款子单`/`退款差额` 行拒绝 `PHOTO_PKG_ERR:photo_row_not_allowed`）；App 端可用性以其发布版本为准。
 - **规范化与缺失项**：编码白名单（UTF-8/BOM/GB18030/GBK）严格解码不替换；金额按用户确认规则清洗，歧义列入 mapping 待确认项（旧格式适配器报 `needs_user_confirmation`）、非法报 `amount_invalid`；日期规范化为本地墙上时间，XLSX 数值日期只在 Skill 侧按 1900/1904 规则转换（App 不解析数值日期，遇数值日期提示「日期列需为文本」）；解析限额与加密/DTD/公式/外链等稳定拒绝；`missing-items` 只读输出本地 `rstar-missing-items.v1` JSON，不建项、不写 App 库；固定适配器、`safe_convert.py`、`missing-items` 与 v1 输出不承载 `h1:` 或重复/冲突报告。v2 校验与 `scripts/import_key.py` 提供 `h1:` 生成/校验/文件内重复报告；图文包 v1/v2 脚本只做本地文件制作与校验，不导出 App 账本、不写 App 数据库、不实现 App 导出前预检。完整口径见 [import-phase1-semantics.md](import-phase1-semantics.md)、[standard-ledger-v2.md](standard-ledger-v2.md) 与 [photo-package-v2.md](photo-package-v2.md)。
 
 ## 第 0 步：Python 与终端自检（不自动安装）
@@ -31,12 +31,15 @@ python3 --version
 
 ## 第 1 步：进入 Skill 根目录，先跑合成示例
 
-解压得到 `rstar-ledger-converter/`，在该目录打开终端（路径含空格时用双引号包住；示例路径 `C:\rstar-demo\rstar-ledger-converter` 与 `/tmp/rstar-demo/rstar-ledger-converter` 请替换为实际路径）。仓库源码根目录运行时，把命令里的 `scripts\...` / `scripts/...` 换成 `skills\rstar-ledger-converter\scripts\...` / `skills/rstar-ledger-converter/scripts/...`，并同样用 `--root .`。
+解压得到 `rstar-ledger-converter/`，在该目录打开终端（路径含空格时用双引号包住；示例路径 `C:\rstar-demo\rstar-ledger-converter` 与 `/tmp/rstar-demo/rstar-ledger-converter` 请替换为实际路径）。仓库源码根目录运行时，把命令里的 `scripts\...` / `scripts/...` 换成 `skills\rstar-ledger-converter\scripts\...` / `skills/rstar-ledger-converter/scripts\...`，并同样用 `--root .`。
+
+发布包与独立仓库只携带 UTF-8 文本：9 个合成二进制示例（`sample-ledger.xlsx`、`sample-ledger-v2.xlsx`、`legacy-fixtures/rstar-legacy-6sheet*.xlsx`、`photo-package-sample.zip`、`photo-package-export-sample.zip`、`photos-sample/receipt-{1.png,2.jpg,3.webp}`）内嵌在 `scripts/materialize_examples.py` 的 base64 常量中（逐个校验 SHA-256 与原始字节数）。**解压包首次使用先在 Skill 根运行 `python3 scripts/materialize_examples.py --out examples`（Windows `py -3 scripts\materialize_examples.py --out examples`）落盘到冻结教程使用的 `examples/...` 路径**；`--out` 指 examples 根目录（不是 Skill 根，不会产生 `examples/examples/`）。`--out` 与源 `examples/` 是同一目录时文本复制为 no-op、只还原 9 个二进制，连续执行两次幂等；指向其他目录时会复制全部文本示例并还原二进制，目标已有不同字节会报错不覆盖。仓库内运行请指向仓库外或 `target/` 下的临时目录（生成路径已在 `.gitignore`，打包器也会拒绝生成二进制），不要提交它们。
 
 PowerShell：
 
 ```powershell
 cd C:\rstar-demo\rstar-ledger-converter
+py -3 scripts\materialize_examples.py --out examples
 py -3 scripts\self_test.py --root .
 py -3 scripts\validate_ledger_table.py examples\sample-ledger.csv --ledger-context examples\sample-ledger-context.json --json
 py -3 scripts\validate_photo_package.py examples\photo-package-sample.zip --ledger-context examples\sample-ledger-context.json
@@ -47,6 +50,7 @@ CMD：
 
 ```bat
 cd /d C:\rstar-demo\rstar-ledger-converter
+py -3 scripts\materialize_examples.py --out examples
 py -3 scripts\self_test.py --root .
 py -3 scripts\validate_ledger_table.py examples\sample-ledger.csv --ledger-context examples\sample-ledger-context.json --json
 py -3 scripts\validate_photo_package.py examples\photo-package-sample.zip --ledger-context examples\sample-ledger-context.json
@@ -57,6 +61,7 @@ macOS / Linux：
 
 ```sh
 cd /tmp/rstar-demo/rstar-ledger-converter
+python3 scripts/materialize_examples.py --out examples
 python3 scripts/self_test.py --root .
 python3 scripts/validate_ledger_table.py examples/sample-ledger.csv --ledger-context examples/sample-ledger-context.json --json
 python3 scripts/validate_photo_package.py examples/photo-package-sample.zip --ledger-context examples/sample-ledger-context.json
@@ -74,7 +79,7 @@ python3 scripts/validate_account_init.py templates/rstar-account-init-v1.csv --l
    photo-package-v1.md sha256: 86531657fa95d7fc62b98f65890a256d9b3d5a796602037d2a796d041ebfa4d7
    photo-package-v2.md sha256: d79d0164d54d4c2ec85bda29857a7072fea4354a89bd28d6548db08fee4a1387
    standard-ledger-v2.md sha256: 1ed8930ea0682a9993068479d77de53548f69adf10ee7559b1ec2d09e117d900
-   self_test (packed): PASS (scripts=14, samples=5, vectors=106, security=179, roundtrip_privacy=5, strict_context=12, wizard=4, safe_convert=70, legacy_adapters=79, photo_examples=5, photo_vectors=106, account_vectors=119)
+   self_test (packed): PASS (scripts=15, samples=5, vectors=106, security=179, roundtrip_privacy=5, strict_context=12, wizard=4, safe_convert=70, legacy_adapters=79, photo_examples=5, photo_vectors=106, account_vectors=119)
    ```
 
    仓库根（repo）：
@@ -84,7 +89,7 @@ python3 scripts/validate_account_init.py templates/rstar-account-init-v1.csv --l
    photo-package-v1.md sha256: 86531657fa95d7fc62b98f65890a256d9b3d5a796602037d2a796d041ebfa4d7
    photo-package-v2.md sha256: d79d0164d54d4c2ec85bda29857a7072fea4354a89bd28d6548db08fee4a1387
    standard-ledger-v2.md sha256: 1ed8930ea0682a9993068479d77de53548f69adf10ee7559b1ec2d09e117d900
-   self_test (repo): PASS (scripts=14, samples=5, vectors=106, security=179, roundtrip_privacy=5, strict_context=12, wizard=4, safe_convert=70, legacy_adapters=79, photo_examples=5, photo_vectors=106, account_vectors=119)
+   self_test (repo): PASS (scripts=15, samples=5, vectors=106, security=179, roundtrip_privacy=5, strict_context=12, wizard=4, safe_convert=70, legacy_adapters=79, photo_examples=5, photo_vectors=106, account_vectors=119)
    ```
 
 2. `validate_ledger_table.py ... --json` 退出码 `0` 且精确输出（`format` 随输入为 `"csv"` 或 `"xlsx"`，`rows` 随数据变化）：
@@ -173,11 +178,11 @@ python3 scripts/make_book_context.py --out work/book-context.v1.json
 - 推荐用本地缺失项清单（只读、不建项/不写 App 库；账户/大类/小类/成员/币种缺项与跨父组同名冲突列在显式本地 JSON，名称不回显到错误/receipt）：`python3 scripts/safe_convert.py missing-items --source <源文件> --mapping <draft-or-confirmed.json> --context work/book-context.v1.json --out work/receipts/missing-items.json`。
 - 缺 `--ledger-context` 退出 `2` 且错误码 `context_required`（detail 为 `missing required --ledger-context`）；缺 `--context` 同样退出 `2` 且 detail 为 `missing required --context`。`validate_ledger_table.py` 的 `--book-base`/`--book-decimals` 不能替代 context：只传它们仍因缺少 `--ledger-context` 失败，与严格 context 同时传入报 `context_option_conflict`。
 
-## 第 3 步：先选源类型：固定适配器 vs 9 类第三方
+## 第 3 步：先选源类型：固定适配器 vs 8 类第三方
 
 ### 固定适配器（有版本、仓库依据与合成夹具）
 
-范围只有旧 Rstar CSV（v4/v1/v2/v3）与旧 6 表 XLSX；按 [source-mappings.md](source-mappings.md) 的版本与逐列表头说明处理，表头必须精确匹配该适配器版本的期望列名与列序（多列、少列、改名、重排、未知表头直接拒绝，不自动修正、不退到 generic mapping）。小星记账尚未纳入固定适配器：缺当前基线证据与合成 xlsx 夹具，待另卡补齐后再纳入；二进制 `.xls` 不支持（报 `adapter_unsupported_xls`，退出 `2`），请先另存为 `.xlsx`。不要编造小星 adapter 命令或参数；小星仍走下面 9 类第三方路径。不要把 `csv_xlsx_convert.py` 当成旧格式或第三方解析器——它只做标准 18 列 CSV↔标准 XLSX 互转。
+范围只有旧 Rstar CSV（v4/v1/v2/v3）与旧 6 表 XLSX；按 [source-mappings.md](source-mappings.md) 的版本与逐列表头说明处理，表头必须精确匹配该适配器版本的期望列名与列序（多列、少列、改名、重排、未知表头直接拒绝，不自动修正、不退到 generic mapping）。二进制 `.xls` 不支持（报 `adapter_unsupported_xls`，退出 `2`），请先另存为 `.xlsx`。不要编造 adapter 命令或参数。不要把 `csv_xlsx_convert.py` 当成旧格式或第三方解析器——它只做标准 18 列 CSV↔标准 XLSX 互转。
 
 固定适配器脚本随包提供：旧 CSV 用 `scripts/convert_rstar_legacy_csv.py`（`adapter_id: legacy-rstar-csv`、`adapter_version: 1.0.0`、`source_version: v1|v2|v3|v4`）；旧 6 表 XLSX 用 `scripts/convert_rstar_legacy_xlsx.py`（`adapter_id: legacy-rstar-6sheet-xlsx`、`adapter_version: 1.0.0`、`source_version: 6sheet`）。两者共享 `scripts/convert_legacy_common.py`，都必须带严格 `--context`，输出只有标准 18 列 CSV/XLSX（不含 v2 导入键或 `h1:` 内部列），源文件只读。合成夹具与期望输出在 `examples/legacy-fixtures/`（相对 Skill 根）：CSV 有 `rstar-v1-normal.csv`、`rstar-v1-foreign.csv`、`rstar-v2-normal.csv`、`rstar-v2-legacy-columns.csv`、`rstar-v2-refund-clues.csv`、`rstar-v3-normal.csv`、`rstar-v3-rate-e8.csv`、`rstar-v4-normal.csv`，XLSX 有 `rstar-legacy-6sheet.xlsx`、`rstar-legacy-6sheet-refund.xlsx`，同名 `.expected.csv` 是逐字节期望输出；正负向量见 [test-vectors/legacy-adapter-cases.json](../test-vectors/legacy-adapter-cases.json)。
 
@@ -282,11 +287,11 @@ python3 scripts/convert_rstar_legacy_xlsx.py verify --source examples/legacy-fix
 
 常见负例（退出码与精确形状）：`confirm ... --yes` 在 stderr 报 `error: unknown option --yes` 与 usage、退出 `2`；对 v4 源传 `--version v1` 输出 `{"ok":false,"mode":"strict_context","deliverable":false,"errors":[{"code":"adapter_header_mismatch","detail":"source header does not match requested legacy Rstar CSV version"}]}` 并退出 `1`；存在的 `.xls` 文件报 `adapter_unsupported_xls` 退出 `2`；`run` 缺确认文件报 `adapter_confirmation_unreadable` 退出 `2`；`verify` 遇到被改过的产物报 `artifact_mismatch` 退出 `1`。
 
-固定适配器输出仍必须进入第 4 步的严格 context 校验与最终重算验收（`validate_ledger_table.py ... --ledger-context ... --json` 与适配器 `verify`）。App 不做第三方直导；小星记账等 9 类第三方来源仍走下面「逐表头说明 + mapping 草案 + 用户确认 + 脚本重放」，只用合成数据验证。
+固定适配器输出仍必须进入第 4 步的严格 context 校验与最终重算验收（`validate_ledger_table.py ... --ledger-context ... --json` 与适配器 `verify`）。App 不做第三方直导；8 类第三方来源仍走下面「逐表头说明 + mapping 草案 + 用户确认 + 脚本重放」，只用合成数据验证。
 
-### 9 类第三方来源（逐表头说明 + mapping 草案 + 用户确认 + 脚本重放）
+### 8 类第三方来源（逐表头说明 + mapping 草案 + 用户确认 + 脚本重放）
 
-9 类来源：微信支付、支付宝、美团、京东、银行对账单、小星记账、钱迹、鲨鱼记账、随手记。**App 不做第三方直导**，本 Skill 也不承诺自动解析所有第三方格式；统一走下面四步，不能跳步：
+8 类来源：微信支付、支付宝、美团、京东、银行对账单、钱迹、鲨鱼记账、随手记。**App 不做第三方直导**，本 Skill 也不承诺自动解析所有第三方格式；统一走下面四步，不能跳步：
 
 1. **只读识别 + 模型/人只写草案**：先读 [third-party-headers/README.md](third-party-headers/README.md) 的通用规则、问用户话术模板与对应来源逐表头说明（导出形态、含义、常见别名、单元格格式、约束/退款等底线）。只读查看用户文件实际说明段/表头行与前几行，按 [source-mappings.md](source-mappings.md) 的 `rstar-mapping.v1` schema 写 `work/receipts/mapping.draft.json`：`status` 必须为 `"draft"`、`confirmations` 必须为 `[]`；每个实际源表头列恰好绑定到 18 个目标列之一（未用写 `null`，源文件没有但用户已确认统一取值的写入 `constants`）或列入 `ignored_columns` 并写非空理由；`source_header_row` 指向真实表头所在非空记录（第 1 行是说明段则写 `2`）；写入 `source_header_sha256`、`source_file_sha256`、`context_sha256`。所有歧义（金额方向/符号、日期/缺时间/时区、状态跳过/退款/分账/中性/合并/重复、账户/分类/成员、多币种/汇率、手续费/优惠口径、未知列取舍等）写入 `ambiguities` 并给出候选与 `draft_choice`。**不猜歧义金额或日期、不编造源文件未出现的列、不静默丢弃有数据的源列；不确定就停下来按话术问用户，未答复时保持 `draft`。**
 2. **本地只读预览**：脚本打印逐列绑定、忽略列、**全部歧义项与候选**、源前 20 行、映射后前 20 行与排除摘要；不写任何确认文件。
@@ -486,7 +491,7 @@ python3 scripts/validate_photo_package.py work/photo-export.zip --ledger-context
 | `account_missing` / `category_missing` / `member_missing` | 目标账本无此存活项、重名或借贷成员未确认 | 回到 Rstar 确认存活项，更新 context 重跑；不自动新建 |
 | `currency_disabled` / `currency_unknown` / `currency_decimals_unsupported` | 输出行引用了停用/已删/3 位小数/未知小数位币种 | 改用主币或受支持币种，或先在账本处理币种；context 里列出这些币种本身不报错 |
 | `amount_invalid` / `rate_mismatch` / `invalid_date` | 金额小数位/币种/日期/汇率规则不对 | 在 mapping 或严格 context 中修规则，不手改最终金额/日期 |
-| `mapping_header_hash_mismatch` / `mapping_unbound_column` / `mapping_context_mismatch` | 源表头/源文件/context 已变，或数据作用列未绑定 | 按 9 类表头说明重新识别、预览并让用户逐项确认 mapping；固定适配器表头不匹配时不改 adapter，重新导出源 |
+| `mapping_header_hash_mismatch` / `mapping_unbound_column` / `mapping_context_mismatch` | 源表头/源文件/context 已变，或数据作用列未绑定 | 按 8 类表头说明重新识别、预览并让用户逐项确认 mapping；固定适配器表头不匹配时不改 adapter，重新导出源 |
 | `mapping_not_confirmed` / receipt 校验失败 | 用了未经用户确认的草案，或 receipt/依赖被改 | 本地向导逐项确认生成 confirmed mapping，再 `run` + `verify`；不要手写 receipt |
 | `unsafe_path` / `hash_mismatch` / `invalid_export_manifest` | 图片路径越界、图片/ZIP 被改或导出清单非法（含 v1/v2 manifest `format` 与账本版本不一致） | 从原图与确认 mapping 重新生成；不要手改 ZIP 或 `photos.csv` |
 | `PHOTO_PKG_ERR:photo_row_not_allowed` | v2 图文包的 `photos.csv` 映射或 manifest 跳过项 `data_row` 指向 `退款子单`/`退款差额` 行 | 改映射或跳过项只指向 `普通` 行后重跑；不要手改 ZIP，退款行不允许挂图 |

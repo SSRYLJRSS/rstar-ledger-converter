@@ -1,6 +1,6 @@
 # rstar-ledger-converter
 
-R星账单转换 Skill（版本 1.4.0）。
+R星账单转换 Skill（版本 1.5.0）。
 
 - 快速上手：[QUICKSTART.md](QUICKSTART.md)
 - Skill 说明：[SKILL.md](SKILL.md)

@@ -87,7 +87,7 @@ Windows 上 `python3` 不可用时改用 `python` 或 `py -3`。向导只询问�
 
 ## 与 `rstar-mapping.v1` 确认/重放的关系
 
-第三方 9 类（微信支付、支付宝、美团、京东、银行对账单、小星记账、钱迹、鲨鱼记账、随手记）的 mapping 草案/确认/重放与本文的严格 context 绑定：
+第三方 8 类（微信支付、支付宝、美团、京东、银行对账单、钱迹、鲨鱼记账、随手记）的 mapping 草案/确认/重放与本文的严格 context 绑定：
 
 - `mapping.draft.json` / `mapping.confirmed.json` 中必须写入 `context_sha256`（即当前严格 context 文件原始字节的 SHA-256）；换 context（哪怕只改格式/顺序/空白）都要重新生成并确认 mapping。
 - `safe_convert.py confirm` 生成确认记录时同时写入 `context_sha256` 与 `source_file_sha256` / `source_header_sha256` / `draft_mapping_sha256`；`run` / `verify` 会用同一严格加载器读取 `--context` 并与 mapping/确认记录逐项比对，缺 context 退 2 + `context_required`，context 结构错误退 2 + `context_*` 稳定码，context 被改或与 mapping 不一致退 1 + `mapping_context_mismatch`。
