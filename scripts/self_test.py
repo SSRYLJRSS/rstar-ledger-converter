@@ -40,6 +40,9 @@ import convert_rstar_legacy_csv  # noqa: E402
 import convert_rstar_legacy_xlsx  # noqa: E402
 import import_key  # noqa: E402
 import materialize_examples  # noqa: E402
+import inspect_source  # noqa: E402
+import build_ledger_package  # noqa: E402
+import validate_ledger_package  # noqa: E402
 
 FORBIDDEN_IMPORTS = frozenset((
     "urllib",
@@ -94,6 +97,10 @@ def _detect_layout(root):
             "photo_v2_spec_sha": os.path.join(root, "docs", "import", "photo-package-v2.sha256"),
             "photo_v2_ref_md": os.path.join(skill_dir, "references", "photo-package-v2.md"),
             "photo_v2_ref_sha": os.path.join(skill_dir, "references", "photo-package-v2.sha256"),
+            "ledger_package_spec_md": os.path.join(root, "docs", "import", "ledger-package-v1.md"),
+            "ledger_package_spec_sha": os.path.join(root, "docs", "import", "ledger-package-v1.sha256"),
+            "ledger_package_ref_md": os.path.join(skill_dir, "references", "ledger-package-v1.md"),
+            "ledger_package_ref_sha": os.path.join(skill_dir, "references", "ledger-package-v1.sha256"),
             "skill_dir": skill_dir,
         }
     packed_spec = os.path.join(root, "references", "standard-ledger-v1.md")
@@ -116,6 +123,10 @@ def _detect_layout(root):
             "photo_v2_spec_sha": os.path.join(root, "references", "photo-package-v2.sha256"),
             "photo_v2_ref_md": os.path.join(root, "references", "photo-package-v2.md"),
             "photo_v2_ref_sha": os.path.join(root, "references", "photo-package-v2.sha256"),
+            "ledger_package_spec_md": os.path.join(root, "references", "ledger-package-v1.md"),
+            "ledger_package_spec_sha": os.path.join(root, "references", "ledger-package-v1.sha256"),
+            "ledger_package_ref_md": os.path.join(root, "references", "ledger-package-v1.md"),
+            "ledger_package_ref_sha": os.path.join(root, "references", "ledger-package-v1.sha256"),
             "skill_dir": root,
         }
     return None
@@ -195,8 +206,8 @@ def _read_spec_sha_text(layout, sha_path, filename):
 
 def test_spec_checksum(layout):
     _assert(
-        len(ledger_common.BUILTIN_SPEC_SHA256) == 4,
-        "expected four built-in spec digests",
+        len(ledger_common.BUILTIN_SPEC_SHA256) == 5,
+        "expected five built-in spec digests",
     )
     with open(layout["spec_md"], "rb") as h:
         md_bytes = h.read()
@@ -316,25 +327,74 @@ def test_spec_checksum(layout):
             v2_ref_sha = h.read()
         _assert(v2_ref_md == v2_md, "references/standard-ledger-v2.md differs from docs/import")
         _assert(v2_ref_sha == v2_sha, "references/standard-ledger-v2.sha256 differs from docs/import")
-    return digest, photo_digest, v2_digest, photo_v2_digest
+
+    with open(layout["ledger_package_spec_md"], "rb") as h:
+        ledger_package_md = h.read()
+    _assert(b"\r" not in ledger_package_md, "ledger package spec markdown must use LF line endings")
+    ledger_package_sha_text, ledger_package_sha = _read_spec_sha_text(
+        layout,
+        layout["ledger_package_spec_sha"],
+        ledger_common.LEDGER_PACKAGE_SPEC_FILENAME,
+    )
+    ledger_package_digest = ledger_common.verify_ledger_package_spec_sha(
+        ledger_package_md,
+        ledger_package_sha_text,
+    )
+    _assert(ledger_package_digest is not None, "ledger package spec markdown sha256 mismatch")
+    _assert(
+        ledger_package_digest
+        == ledger_common.BUILTIN_SPEC_SHA256[ledger_common.LEDGER_PACKAGE_SPEC_FILENAME],
+        "ledger package spec markdown sha256 differs from built-in expectation",
+    )
+    ledger_package_crlf = ledger_package_md.replace(b"\n", b"\r\n")
+    _assert(
+        ledger_common.verify_ledger_package_spec_sha(
+            ledger_package_crlf,
+            ledger_package_sha_text,
+        )
+        is None,
+        "verify_ledger_package_spec_sha must reject CRLF spec markdown",
+    )
+    _assert(
+        ledger_common.verify_ledger_package_spec_sha(
+            ledger_package_md + b"\n",
+            ledger_package_sha_text,
+        )
+        is None,
+        "verify_ledger_package_spec_sha must reject modified spec markdown",
+    )
+    if layout["mode"] == "repo":
+        with open(layout["ledger_package_ref_md"], "rb") as h:
+            ledger_package_ref_md = h.read()
+        with open(layout["ledger_package_ref_sha"], "rb") as h:
+            ledger_package_ref_sha = h.read()
+        _assert(
+            ledger_package_ref_md == ledger_package_md,
+            "references/ledger-package-v1.md differs from docs/import",
+        )
+        _assert(
+            ledger_package_ref_sha == ledger_package_sha,
+            "references/ledger-package-v1.sha256 differs from docs/import",
+        )
+    return digest, photo_digest, v2_digest, photo_v2_digest, ledger_package_digest
 
 
 def test_skill_version_compat(layout):
     _assert(
-        ledger_common.BUILTIN_SKILL_VERSION == "1.5.0",
+        ledger_common.BUILTIN_SKILL_VERSION == "2.0.0",
         "built-in fallback skill version must match the current release",
     )
     _assert(
-        ledger_common.read_skill_version() == "1.5.0",
-        "read_skill_version must resolve 1.5.0 in repo and SkillHub layouts",
+        ledger_common.read_skill_version() == "2.0.0",
+        "read_skill_version must resolve 2.0.0 in repo and SkillHub layouts",
     )
     parse_version = ledger_common.parse_skill_frontmatter_version
     _assert(
-        parse_version("---\r\nname: probe\r\nversion: \"1.5.0\"\r\n---\r\n") == "1.5.0",
+        parse_version("---\r\nname: probe\r\nversion: \"2.0.0\"\r\n---\r\n") == "2.0.0",
         "frontmatter version parser must accept CRLF and double quotes",
     )
     _assert(
-        parse_version("---\nversion: '1.5.0'\n---\n") == "1.5.0",
+        parse_version("---\nversion: '2.0.0'\n---\n") == "2.0.0",
         "frontmatter version parser must accept single quotes",
     )
     _assert(parse_version("# no frontmatter\n") is None, "frontmatter parser must reject prose-only file")
@@ -352,13 +412,13 @@ def test_skill_version_compat(layout):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         _assert(
-            module.read_skill_version() == "1.5.0",
-            "missing VERSION and SKILL.md must fall back to built-in 1.5.0",
+            module.read_skill_version() == "2.0.0",
+            "missing VERSION and SKILL.md must fall back to built-in 2.0.0",
         )
         with open(os.path.join(tmp, "SKILL.md"), "w", encoding="utf-8", newline="") as handle:
-            handle.write("---\r\nname: probe\r\nversion: \"1.5.0\"\r\n---\r\n")
+            handle.write("---\r\nname: probe\r\nversion: \"2.0.0\"\r\n---\r\n")
         _assert(
-            module.read_skill_version() == "1.5.0",
+            module.read_skill_version() == "2.0.0",
             "missing VERSION must read SKILL.md frontmatter version",
         )
         with open(os.path.join(tmp, "SKILL.md"), "w", encoding="utf-8", newline="") as handle:
@@ -3000,7 +3060,7 @@ def test_safe_convert(layout):
             receipt_obj.get("verdict") == "ok"
             and receipt_obj.get("mode") == "strict_context"
             and receipt_obj.get("delivery") == "final"
-            and receipt_obj.get("tool_version") == "1.5.0"
+            and receipt_obj.get("tool_version") == "2.0.0"
             and receipt_obj.get("input_data_rows") == 3
             and receipt_obj.get("output_data_rows") == 2
             and receipt_obj.get("excluded_count") == 1,
@@ -6014,7 +6074,7 @@ def test_legacy_adapters(layout):
             expected_units = list(convert_rstar_legacy_xlsx.SHEET_ORDER) if case["adapter"] == "legacy-rstar-6sheet-xlsx" else ["main"]
             _assert(
                 receipt_obj.get("schema") == "rstar-adapter-receipt.v1"
-                and receipt_obj.get("tool_version") == "1.5.0"
+                and receipt_obj.get("tool_version") == "2.0.0"
                 and receipt_obj.get("adapter_id") == case["adapter"]
                 and receipt_obj.get("adapter_version") == case["adapter_version"]
                 and receipt_obj.get("source_version") == case["source_version"]
@@ -6747,6 +6807,1418 @@ def test_account_init(layout):
     return len(cases)
 
 
+def test_ledger_packages(layout):
+    tmp = tempfile.mkdtemp(prefix="rstar-ledger-package-selftest-")
+    cases = []
+    try:
+        context = {
+            "schema": "rstar-book-context.v1",
+            "base_currency": "CNY",
+            "currencies": [
+                {
+                    "code": "CNY",
+                    "name": "人民币",
+                    "decimals": 2,
+                    "enabled": True,
+                    "deleted": False,
+                    "decimals_unknown": False,
+                },
+            ],
+            "accounts": ["示例银行卡", "示例现金"],
+            "members": [],
+            "groups": {
+                "支出": {"餐饮": ["咖啡"]},
+                "收入": {"薪资": ["工资"]},
+                "借贷": {"借出": []},
+            },
+        }
+        context_path = os.path.join(tmp, "book-context.v1.json")
+        _write_json_file(context_path, context)
+        context_raw = open(context_path, "rb").read()
+
+        header = ["交易时间", "方向", "大类", "小类", "金额", "账户", "对方账户", "备注"]
+        source_rows = [
+            ["2026-08-15 10:30:00", "支出", "餐饮", "咖啡", "12.34", "示例银行卡", "", "合成一"],
+            ["2026-08-15 11:00:00", "收入", "薪资", "工资", "5.00", "示例银行卡", "", "合成二"],
+            ["2026-08-15 12:00:00", "转账", "", "", "7.00", "示例银行卡", "示例现金", "合成三"],
+            ["2026-08-15 13:00:00", "借贷", "借出", "", "3.00", "示例银行卡", "示例现金", "合成四"],
+            ["2026-08-15 14:00:00", "支出", "餐饮", "咖啡", "9.99", "示例银行卡", "", "跳过"],
+        ]
+        source_path = os.path.join(tmp, "source.csv")
+        source_raw = ledger_common.write_csv_bytes(header, source_rows, include_bom=True)
+        with open(source_path, "wb") as handle:
+            handle.write(source_raw)
+
+        def mapping_draft_for(raw, source_header, source_format="csv"):
+            target_columns = {}
+            for name in ledger_common.STANDARD_HEADERS:
+                target_columns[name] = None
+            target_columns.update({
+                "类型": "方向",
+                "日期": "交易时间",
+                "大类": "大类",
+                "小类": "小类",
+                "金额": "金额",
+                "账户": "账户",
+                "对方账户": "对方账户",
+                "备注": "备注",
+            })
+            return {
+                "schema": ledger_common.PKG_MAPPING_SCHEMA,
+                "mapping_id": "synthetic-package-mapping",
+                "mapping_version": 1,
+                "status": "draft",
+                "source_format": source_format,
+                "source_header_row": 1,
+                "source_file_sha256": _sha256_bytes(raw),
+                "source_header_sha256": ledger_common.canonical_header_sha256(tuple(source_header)),
+                "context_sha256": _sha256_bytes(context_raw),
+                "target_columns": target_columns,
+                "constants": {},
+                "ignored_columns": [],
+                "enums": {
+                    "类型": {
+                        "支出": "支出",
+                        "收入": "收入",
+                        "转账": "转账",
+                        "借贷": "借贷",
+                    },
+                },
+                "amount_strategy": {"mode": "direct"},
+                "date_strategy": {"mode": "standard"},
+                "exclude_rules": [
+                    {"column": "备注", "equals": "跳过", "reason": "user_excluded"},
+                ],
+                "ambiguities": [],
+                "missing_fields_declared": [],
+                "inferred_fields": [],
+            }
+
+        mapping_draft = mapping_draft_for(source_raw, header)
+        mapping_draft_path = os.path.join(tmp, "ledger-package.mapping.draft.json")
+        mapping_confirmed_path = os.path.join(tmp, "ledger-package.mapping.confirmed.json")
+        _write_json_file(mapping_draft_path, mapping_draft)
+
+        accounts_draft = {
+            "schema": ledger_common.PKG_ACCOUNTS_SCHEMA,
+            "accounts_version": 1,
+            "status": "draft",
+            "source_file_sha256": _sha256_bytes(source_raw),
+            "context_sha256": _sha256_bytes(context_raw),
+            "accounts": [
+                {
+                    "name": "示例现金",
+                    "type": "现金",
+                    "icon": "",
+                    "currency": "CNY",
+                    "opening_balance": "",
+                    "credit_limit": "",
+                    "billing_day": "",
+                    "repay_day": "",
+                    "include_in_net": "是",
+                },
+                {
+                    "name": "示例信用卡",
+                    "type": "信用卡",
+                    "icon": "",
+                    "currency": "CNY",
+                    "opening_balance": "",
+                    "credit_limit": "",
+                    "billing_day": "",
+                    "repay_day": "",
+                    "include_in_net": "是",
+                },
+            ],
+            "missing_fields_declared": ["account_opening", "account_credit_limit"],
+        }
+        accounts_draft_path = os.path.join(tmp, "ledger-package.accounts.draft.json")
+        accounts_confirmed_path = os.path.join(tmp, "ledger-package.accounts.confirmed.json")
+        _write_json_file(accounts_draft_path, accounts_draft)
+
+        class _TtyInput(io.StringIO):
+            def isatty(self):
+                return True
+
+        def run_with_tty(main_fn, args, text):
+            old_stdin = sys.stdin
+            sys.stdin = _TtyInput(text)
+            try:
+                return _run_cli(main_fn, args)
+            finally:
+                sys.stdin = old_stdin
+
+        def rewrite_zip(raw, mutate=None):
+            with zipfile.ZipFile(io.BytesIO(raw), "r") as archive:
+                entries = []
+                for name in archive.namelist():
+                    data = archive.read(name)
+                    if mutate is not None:
+                        data = mutate(name, data)
+                    entries.append((name, data, name.startswith("photos/")))
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w") as archive:
+                for name, data, is_photo in entries:
+                    info = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))
+                    info.compress_type = zipfile.ZIP_STORED if is_photo else zipfile.ZIP_DEFLATED
+                    info.create_system = 3
+                    info.external_attr = 0o100644 << 16
+                    archive.writestr(info, data)
+            return out.getvalue()
+
+        def zip_entries(raw):
+            with zipfile.ZipFile(io.BytesIO(raw), "r") as archive:
+                return [(name, archive.read(name)) for name in archive.namelist()]
+
+        def build_zip_entries(entries):
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w") as archive:
+                for name, data in entries:
+                    is_dir = name.endswith("/")
+                    info = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    info.create_system = 3
+                    info.external_attr = (0o040755 if is_dir else 0o100644) << 16
+                    archive.writestr(info, data)
+            return out.getvalue()
+
+        def rewrite_manifest_bytes(raw, mutate):
+            def mutate_manifest(name, data):
+                if name != "manifest.json":
+                    return data
+                obj = json.loads(data.decode("utf-8"))
+                mutate(obj)
+                return ledger_common.pkg_json_bytes(obj)
+
+            return rewrite_zip(raw, mutate_manifest)
+
+        def add_zip_entries(raw, additions):
+            entries = zip_entries(raw)
+            entries.extend(additions)
+            return build_zip_entries(entries)
+
+        def package_with_padded_photos_csv(raw, photos_csv_bytes):
+            entries = zip_entries(raw)
+            manifest = json.loads(dict(entries)["manifest.json"].decode("utf-8"))
+            manifest["contents"]["photos_manifest"] = "photos.csv"
+            manifest["stats"]["photos_included"] = 0
+            manifest["stats"]["photo_bytes"] = 0
+            manifest_bytes = ledger_common.pkg_json_bytes(manifest)
+            out_entries = []
+            for name, data in entries:
+                if name == "photos.csv" or name.startswith("photos/"):
+                    continue
+                if name == "manifest.json":
+                    data = manifest_bytes
+                out_entries.append((name, data))
+            out_entries.append(("photos.csv", photos_csv_bytes))
+            return build_zip_entries(out_entries)
+
+        # confirm-package rejects non-TTY and --yes before writing anything.
+        rc, out, _err = _run_cli(
+            safe_convert.main,
+            [
+                "confirm-package",
+                "--source", source_path,
+                "--draft", mapping_draft_path,
+                "--context", context_path,
+                "--out", mapping_confirmed_path,
+            ],
+            stdin_text="CONFIRM\n",
+        )
+        payload = _last_json_line(out)
+        _assert(rc == 2 and payload["error_code"] == "non_interactive_rejected",
+                "confirm-package non-TTY rejection mismatch")
+        _assert(not os.path.exists(mapping_confirmed_path), "non-TTY confirmation wrote a mapping")
+        cases.append("non_interactive_rejected")
+
+        rc, out, _err = run_with_tty(
+            safe_convert.main,
+            [
+                "confirm-package", "--yes",
+                "--source", source_path,
+                "--draft", mapping_draft_path,
+                "--context", context_path,
+                "--out", mapping_confirmed_path,
+            ],
+            "CONFIRM\n",
+        )
+        _assert(rc == 2 and _last_json_line(out)["error_code"] == "non_interactive_rejected",
+                "confirm-package --yes rejection mismatch")
+        _assert(not os.path.exists(mapping_confirmed_path), "--yes confirmation wrote a mapping")
+
+        rc, out, _err = run_with_tty(
+            safe_convert.main,
+            [
+                "confirm-package",
+                "--source", source_path,
+                "--draft", mapping_draft_path,
+                "--context", context_path,
+                "--out", mapping_confirmed_path,
+            ],
+            "no\n",
+        )
+        _assert(rc == 1 and _last_json_line(out)["error_code"] == "confirmation_aborted",
+                "confirm-package fixed-word rejection mismatch")
+
+        rc, out, _err = run_with_tty(
+            safe_convert.main,
+            [
+                "confirm-package",
+                "--source", source_path,
+                "--draft", mapping_draft_path,
+                "--context", context_path,
+                "--out", mapping_confirmed_path,
+                "--accounts-draft", accounts_draft_path,
+                "--accounts-out", accounts_confirmed_path,
+            ],
+            "CONFIRM\n",
+        )
+        payload = _last_json_line(out)
+        _assert(rc == 0 and payload["ok"] and payload["schema"] == ledger_common.PKG_MAPPING_SCHEMA,
+                "confirm-package success mismatch")
+        confirmed_mapping = json.loads(open(mapping_confirmed_path, encoding="utf-8").read())
+        confirmed_accounts = json.loads(open(accounts_confirmed_path, encoding="utf-8").read())
+        _assert(
+            confirmed_mapping["status"] == "confirmed"
+            and confirmed_mapping["confirmed"] is True
+            and confirmed_mapping["mapping_sha256"]
+            == ledger_common.canonical_pkg_hash(confirmed_mapping, "mapping_sha256")
+            and confirmed_mapping["mapping_sha256"] == payload["mapping_sha256"],
+            "confirmed package mapping fields or hash mismatch",
+        )
+        _assert(
+            confirmed_accounts["status"] == "confirmed"
+            and confirmed_accounts["confirmed"] is True
+            and confirmed_accounts["accounts_sha256"]
+            == ledger_common.canonical_pkg_hash(confirmed_accounts, "accounts_sha256"),
+            "confirmed package accounts fields or hash mismatch",
+        )
+        cases.append("confirm_package_tty")
+
+        # Old and new schemas do not cross the command boundary.
+        old_schema_path = os.path.join(tmp, "old-schema.json")
+        _write_json_file(old_schema_path, {"schema": "rstar-mapping.v1"})
+        rc, out, _err = run_with_tty(
+            safe_convert.main,
+            [
+                "confirm-package",
+                "--source", source_path,
+                "--draft", old_schema_path,
+                "--context", context_path,
+                "--out", os.path.join(tmp, "old-confirmed.json"),
+            ],
+            "CONFIRM\n",
+        )
+        _assert(rc == 1 and _last_json_line(out)["error_code"] == "mapping_schema_unsupported",
+                "confirm-package accepted the old mapping schema")
+        old_compatible_new = {}
+        for key in (
+            "schema", "mapping_id", "mapping_version", "status", "source_format",
+            "source_header_row", "source_header_sha256", "source_file_sha256",
+            "context_sha256", "target_columns", "constants", "ignored_columns",
+            "enums", "amount_strategy", "date_strategy", "exclude_rules", "ambiguities",
+        ):
+            old_compatible_new[key] = mapping_draft[key]
+        old_compatible_new["schema"] = ledger_common.PKG_MAPPING_SCHEMA
+        old_compatible_new["confirmations"] = []
+        new_schema_for_old = os.path.join(tmp, "new-schema-for-old.json")
+        _write_json_file(new_schema_for_old, old_compatible_new)
+        rc, out, _err = _run_cli(
+            safe_convert.main,
+            [
+                "run",
+                "--source", source_path,
+                "--mapping", new_schema_for_old,
+                "--context", context_path,
+                "--out", os.path.join(tmp, "must-not-exist.csv"),
+            ],
+        )
+        _assert(rc == 1 and _last_json_line(out)["errors"][0]["code"] == "mapping_schema_unsupported",
+                "legacy run accepted the package mapping schema")
+        cases.append("schema_isolation")
+
+        # Unconfirmed draft cannot build.
+        draft_build_pkg = os.path.join(tmp, "draft-build.zip")
+        draft_build_receipt = os.path.join(tmp, "draft-build.receipt.json")
+        rc, out, _err = _run_cli(
+            build_ledger_package.main,
+            [
+                "--source", source_path,
+                "--mapping", mapping_draft_path,
+                "--context", context_path,
+                "--out", draft_build_pkg,
+                "--receipt", draft_build_receipt,
+            ],
+        )
+        _assert(rc == 1 and _last_json_line(out)["error_code"] == "mapping_unconfirmed",
+                "build accepted an unconfirmed mapping")
+        _assert(not os.path.exists(draft_build_pkg), "unconfirmed build left a package")
+        cases.append("mapping_unconfirmed")
+
+        # Fabricated category and account opening are rejected.
+        fabricated_mapping = json.loads(json.dumps(mapping_draft))
+        fabricated_mapping["missing_fields_declared"] = ["category"]
+        fabricated_mapping["constants"] = {"大类": "餐饮"}
+        fabricated_mapping["target_columns"]["大类"] = None
+        fabricated_mapping["target_columns"]["小类"] = None
+        fabricated_mapping["ignored_columns"] = [
+            {"column": "大类", "reason": "declared_missing"},
+            {"column": "小类", "reason": "declared_missing"},
+        ]
+        fabricated_mapping_path = os.path.join(tmp, "fabricated-mapping.json")
+        _write_json_file(fabricated_mapping_path, fabricated_mapping)
+        rc, out, _err = run_with_tty(
+            safe_convert.main,
+            [
+                "confirm-package",
+                "--source", source_path,
+                "--draft", fabricated_mapping_path,
+                "--context", context_path,
+                "--out", os.path.join(tmp, "fabricated-confirmed.json"),
+            ],
+            "CONFIRM\n",
+        )
+        _assert(rc == 1 and _last_json_line(out)["error_code"] == "fabricated_field_rejected",
+                "fabricated category was not rejected")
+        fabricated_accounts = json.loads(json.dumps(accounts_draft))
+        fabricated_accounts["accounts"][0]["opening_balance"] = "0.00"
+        fabricated_accounts_path = os.path.join(tmp, "fabricated-accounts.json")
+        _write_json_file(fabricated_accounts_path, fabricated_accounts)
+        rc, out, _err = run_with_tty(
+            safe_convert.main,
+            [
+                "confirm-package",
+                "--source", source_path,
+                "--draft", mapping_draft_path,
+                "--context", context_path,
+                "--out", os.path.join(tmp, "fabricated-account-confirmed.json"),
+                "--accounts-draft", fabricated_accounts_path,
+                "--accounts-out", os.path.join(tmp, "fabricated-account-confirmed.json.accounts"),
+            ],
+            "CONFIRM\n",
+        )
+        _assert(rc == 1 and _last_json_line(out)["error_code"] == "fabricated_field_rejected",
+                "fabricated account opening was not rejected")
+        cases.append("fabricated_field_rejected")
+
+        # Build with accounts and photos, then verify deterministic bytes.
+        photos_dir = os.path.join(tmp, "photos-input", "0001")
+        os.makedirs(photos_dir)
+        photo_bytes = base64.b64decode(PNG_B64)
+        with open(os.path.join(photos_dir, "synthetic.png"), "wb") as handle:
+            handle.write(photo_bytes)
+        package_path = os.path.join(tmp, "ledger-package-1.zip")
+        receipt_path = os.path.join(tmp, "ledger-package-receipt.v1.json")
+        build_args = [
+            "--source", source_path,
+            "--mapping", mapping_confirmed_path,
+            "--context", context_path,
+            "--accounts", accounts_confirmed_path,
+            "--photos-dir", os.path.join(tmp, "photos-input"),
+            "--out", package_path,
+            "--receipt", receipt_path,
+        ]
+        rc, out, _err = _run_cli(build_ledger_package.main, build_args)
+        build_payload = _last_json_line(out)
+        _assert(
+            rc == 0
+            and build_payload["stats"]["account_rows"] == 2
+            and build_payload["stats"]["ledger_rows"] == 4
+            and build_payload["stats"]["photos_included"] == 1
+            and build_payload["type_totals_cents"] == {
+                "total_expense_cents": 1234,
+                "total_income_cents": 500,
+                "total_transfer_cents": 700,
+                "total_loan_cents": 300,
+            },
+            "package build stats or totals mismatch",
+        )
+        receipt = json.loads(open(receipt_path, encoding="utf-8").read())
+        _assert(
+            receipt["schema"] == ledger_common.PKG_RECEIPT_SCHEMA
+            and receipt["row_counts"] == {"source_rows": 5, "output_rows": 4, "excluded_rows": 1}
+            and receipt["confirmed_mapping_sha256"] == confirmed_mapping["mapping_sha256"]
+            and receipt["confirmed_accounts_sha256"] == confirmed_accounts["accounts_sha256"]
+            and "manifest.json" in receipt["members_sha256"]
+            and "accounts.csv" in receipt["members_sha256"]
+            and "ledger.csv" in receipt["members_sha256"]
+            and "photos.csv" in receipt["members_sha256"],
+            "receipt fields or member hashes mismatch",
+        )
+        package_path_2 = os.path.join(tmp, "ledger-package-2.zip")
+        receipt_path_2 = os.path.join(tmp, "ledger-package-receipt-2.v1.json")
+        build_args_2 = list(build_args)
+        build_args_2[build_args_2.index("--out") + 1] = package_path_2
+        build_args_2[build_args_2.index("--receipt") + 1] = receipt_path_2
+        rc, _out, _err = _run_cli(build_ledger_package.main, build_args_2)
+        _assert(rc == 0, "deterministic second build failed")
+        _assert(
+            open(package_path, "rb").read() == open(package_path_2, "rb").read()
+            and open(receipt_path, "rb").read() == open(receipt_path_2, "rb").read(),
+            "package ZIP or receipt is not deterministic across reruns",
+        )
+        cases.append("deterministic_build")
+
+        rc, out, _err = _run_cli(validate_ledger_package.main, ["--input", package_path])
+        validate_payload = json.loads(out)
+        _assert(
+            rc == 0
+            and validate_payload["ok"]
+            and validate_payload["format"] == ledger_common.LEDGER_PACKAGE_FORMAT
+            and validate_payload["stats"]["photos_included"] == 1,
+            "standalone package validation failed",
+        )
+        cases.append("validate_unified_package")
+
+        rc, out, _err = _run_cli(
+            safe_convert.main,
+            [
+                "verify-package",
+                "--source", source_path,
+                "--mapping", mapping_confirmed_path,
+                "--context", context_path,
+                "--accounts", accounts_confirmed_path,
+                "--package", package_path,
+                "--receipt", receipt_path,
+            ],
+        )
+        verify_payload = _last_json_line(out)
+        _assert(
+            rc == 0
+            and verify_payload["ok"]
+            and verify_payload["checks"] == {
+                "source_file_sha256": True,
+                "confirmed_mapping_sha256": True,
+                "package_zip_sha256": True,
+                "members_sha256": True,
+                "row_counts": True,
+                "type_totals_cents": True,
+            },
+            "verify-package success checks mismatch",
+        )
+        cases.append("verify_package_success")
+
+        # Receipt row/amount edits and member edits have distinct stable codes.
+        row_receipt = json.loads(json.dumps(receipt))
+        row_receipt["row_counts"]["output_rows"] += 1
+        row_receipt_path = os.path.join(tmp, "row-mismatch.receipt.json")
+        _write_json_file(row_receipt_path, row_receipt)
+        rc, out, _err = _run_cli(
+            safe_convert.main,
+            [
+                "verify-package",
+                "--source", source_path,
+                "--mapping", mapping_confirmed_path,
+                "--context", context_path,
+                "--accounts", accounts_confirmed_path,
+                "--package", package_path,
+                "--receipt", row_receipt_path,
+            ],
+        )
+        payload = _last_json_line(out)
+        _assert(rc == 1 and payload["error_code"] == "artifact_row_count_mismatch"
+                and payload["checks"]["row_counts"] is False,
+                "receipt row mismatch code or checks mismatch")
+        cases.append("artifact_row_count_mismatch")
+
+        amount_receipt = json.loads(json.dumps(receipt))
+        amount_receipt["type_totals_cents"]["total_expense_cents"] += 1
+        amount_receipt_path = os.path.join(tmp, "amount-mismatch.receipt.json")
+        _write_json_file(amount_receipt_path, amount_receipt)
+        rc, out, _err = _run_cli(
+            safe_convert.main,
+            [
+                "verify-package",
+                "--source", source_path,
+                "--mapping", mapping_confirmed_path,
+                "--context", context_path,
+                "--accounts", accounts_confirmed_path,
+                "--package", package_path,
+                "--receipt", amount_receipt_path,
+            ],
+        )
+        payload = _last_json_line(out)
+        _assert(rc == 1 and payload["error_code"] == "artifact_amount_mismatch"
+                and payload["checks"]["type_totals_cents"] is False,
+                "receipt amount mismatch code or checks mismatch")
+        cases.append("artifact_amount_mismatch")
+
+        raw_package = open(package_path, "rb").read()
+        tampered_package_path = os.path.join(tmp, "tampered-member.zip")
+
+        def mutate_manifest(name, data):
+            if name != "manifest.json":
+                return data
+            obj = json.loads(data.decode("utf-8"))
+            obj["created_at_ms"] += 1
+            return (json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+
+        with open(tampered_package_path, "wb") as handle:
+            handle.write(rewrite_zip(raw_package, mutate_manifest))
+        rc, out, _err = _run_cli(
+            safe_convert.main,
+            [
+                "verify-package",
+                "--source", source_path,
+                "--mapping", mapping_confirmed_path,
+                "--context", context_path,
+                "--accounts", accounts_confirmed_path,
+                "--package", tampered_package_path,
+                "--receipt", receipt_path,
+            ],
+        )
+        payload = _last_json_line(out)
+        _assert(
+            rc == 1
+            and payload["error_code"] == "artifact_mismatch"
+            and payload["checks"]["members_sha256"] is False
+            and payload["checks"]["package_zip_sha256"] is False,
+            "tampered package member did not produce artifact_mismatch",
+        )
+        consistent_package_path = os.path.join(tmp, "consistent-tamper.zip")
+        consistent_receipt_path = os.path.join(tmp, "consistent-tamper.receipt.json")
+
+        def mutate_ledger_note(name, data):
+            if name != "ledger.csv":
+                return data
+            return data.replace("合成一".encode("utf-8"), "合成甲".encode("utf-8"), 1)
+
+        consistent_package = rewrite_zip(raw_package, mutate_ledger_note)
+        with open(consistent_package_path, "wb") as handle:
+            handle.write(consistent_package)
+        with zipfile.ZipFile(io.BytesIO(consistent_package), "r") as archive:
+            consistent_files = {
+                name: archive.read(name)
+                for name in archive.namelist()
+            }
+        consistent_receipt = json.loads(json.dumps(receipt))
+        consistent_receipt["package_zip_sha256"] = _sha256_bytes(consistent_package)
+        consistent_receipt["members_sha256"] = ledger_common.pkg_member_sha_map(consistent_files)
+        _write_json_file(consistent_receipt_path, consistent_receipt)
+        rc, out, _err = _run_cli(
+            safe_convert.main,
+            [
+                "verify-package",
+                "--source", source_path,
+                "--mapping", mapping_confirmed_path,
+                "--context", context_path,
+                "--accounts", accounts_confirmed_path,
+                "--package", consistent_package_path,
+                "--receipt", consistent_receipt_path,
+            ],
+        )
+        payload = _last_json_line(out)
+        _assert(
+            rc == 1
+            and payload["error_code"] == "artifact_mismatch"
+            and all(payload["checks"].values()),
+            "consistent package and receipt rewrite was not rejected by content recomputation",
+        )
+        cases.append("artifact_mismatch")
+
+        bad_stats_path = os.path.join(tmp, "bad-stats.zip")
+
+        def mutate_stats(name, data):
+            if name != "manifest.json":
+                return data
+            obj = json.loads(data.decode("utf-8"))
+            obj["stats"]["ledger_rows"] += 1
+            return (json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+
+        with open(bad_stats_path, "wb") as handle:
+            handle.write(rewrite_zip(raw_package, mutate_stats))
+        rc, out, _err = _run_cli(validate_ledger_package.main, ["--input", bad_stats_path])
+        payload = json.loads(out)
+        _assert(
+            rc == 1
+            and not payload["ok"]
+            and any("invalid_manifest" in item["code"] for item in payload["errors"]),
+            "standalone validator accepted manifest stats mismatch",
+        )
+        cases.append("validate_manifest_stats")
+
+        # Top-level layout is a whitelist; directories must be supplied too.
+        for label, additions in (
+            ("extra.txt", [("extra.txt", b"extra")]),
+            (".DS_Store", [(".DS_Store", b"junk")]),
+            ("export-manifest.json", [("export-manifest.json", b"{}")]),
+        ):
+            bad_layout_path = os.path.join(tmp, "bad-layout-" + label)
+            with open(bad_layout_path, "wb") as handle:
+                handle.write(add_zip_entries(raw_package, additions))
+            rc, out, _err = _run_cli(validate_ledger_package.main, ["--input", bad_layout_path])
+            payload = json.loads(out)
+            _assert(
+                rc == 1
+                and len(payload["errors"]) == 1
+                and payload["errors"][0]["code"] == "LEDGER_PKG_ERR:invalid_package_layout",
+                "standalone validator accepted an extra top-level file",
+            )
+        cases.append("invalid_layout_extra_file")
+
+        bad_layout_dir_path = os.path.join(tmp, "bad-layout-dir.zip")
+        with open(bad_layout_dir_path, "wb") as handle:
+            handle.write(add_zip_entries(raw_package, [("__MACOSX/", b"")]))
+        rc, out, _err = _run_cli(validate_ledger_package.main, ["--input", bad_layout_dir_path])
+        payload = json.loads(out)
+        _assert(
+            rc == 1
+            and len(payload["errors"]) == 1
+            and payload["errors"][0]["code"] == "LEDGER_PKG_ERR:invalid_package_layout",
+            "standalone validator accepted a forbidden top-level directory",
+        )
+        empty_photos_dir_path = os.path.join(tmp, "empty-photos-dir.zip")
+        with open(empty_photos_dir_path, "wb") as handle:
+            handle.write(add_zip_entries(raw_package, [("photos/", b"")]))
+        rc, out, _err = _run_cli(validate_ledger_package.main, ["--input", empty_photos_dir_path])
+        _assert(rc == 0 and json.loads(out)["ok"], "empty photos directory was not accepted")
+        cases.append("invalid_layout_top_dir")
+
+        raw_manifest_bytes = dict(zip_entries(raw_package))["manifest.json"]
+        wrapper_path = os.path.join(tmp, "bad-layout-wrapper.zip")
+        with open(wrapper_path, "wb") as handle:
+            handle.write(
+                add_zip_entries(
+                    raw_package,
+                    [
+                        ("bundle/", b""),
+                        ("bundle/manifest.json", raw_manifest_bytes),
+                    ],
+                )
+            )
+        rc, out, _err = _run_cli(validate_ledger_package.main, ["--input", wrapper_path])
+        payload = json.loads(out)
+        _assert(
+            rc == 1
+            and len(payload["errors"]) == 1
+            and payload["errors"][0]["code"] == "LEDGER_PKG_ERR:invalid_package_layout",
+            "standalone validator accepted a wrapper directory",
+        )
+        cases.append("invalid_layout_wrapper")
+
+        # Future package formats report the dedicated stable code without writing.
+        unsupported_path = os.path.join(tmp, "unsupported-version.zip")
+        with open(unsupported_path, "wb") as handle:
+            handle.write(
+                rewrite_manifest_bytes(
+                    raw_package,
+                    lambda obj: obj.__setitem__("format", "rstar-ledger-package-v2"),
+                )
+            )
+        before_version_check = set(os.listdir(tmp))
+        rc, out, _err = _run_cli(validate_ledger_package.main, ["--input", unsupported_path])
+        payload = json.loads(out)
+        _assert(
+            rc == 1
+            and len(payload["errors"]) == 1
+            and payload["errors"][0]["code"] == "LEDGER_PKG_ERR:package_version_unsupported"
+            and set(os.listdir(tmp)) == before_version_check,
+            "future package format did not return package_version_unsupported",
+        )
+        cases.append("package_version_unsupported")
+
+        # Omitted members must omit their keys rather than declaring null.
+        accounts_only_mapping = json.loads(json.dumps(confirmed_mapping))
+        accounts_only_mapping["exclude_rules"] = [
+            {"column": "方向", "equals": row_type, "reason": "user_excluded"}
+            for row_type in ("支出", "收入", "转账", "借贷")
+        ]
+        accounts_only_mapping["mapping_sha256"] = ledger_common.canonical_pkg_hash(
+            accounts_only_mapping, "mapping_sha256"
+        )
+        accounts_only_mapping_path = os.path.join(tmp, "accounts-only.mapping.json")
+        _write_json_file(accounts_only_mapping_path, accounts_only_mapping)
+        accounts_only_pkg = os.path.join(tmp, "accounts-only.zip")
+        accounts_only_receipt = os.path.join(tmp, "accounts-only.receipt.json")
+        rc, out, _err = _run_cli(
+            build_ledger_package.main,
+            [
+                "--source", source_path,
+                "--mapping", accounts_only_mapping_path,
+                "--context", context_path,
+                "--accounts", accounts_confirmed_path,
+                "--out", accounts_only_pkg,
+                "--receipt", accounts_only_receipt,
+            ],
+        )
+        payload = _last_json_line(out)
+        _assert(
+            rc == 0
+            and payload["stats"]["account_rows"] == 2
+            and payload["stats"]["ledger_rows"] == 0,
+            "accounts-only package build failed",
+        )
+        rc, out, _err = _run_cli(validate_ledger_package.main, ["--input", accounts_only_pkg])
+        _assert(rc == 0 and json.loads(out)["ok"], "accounts-only package validation failed")
+        accounts_only_raw = open(accounts_only_pkg, "rb").read()
+        accounts_only_bad_path = os.path.join(tmp, "accounts-only-null-member.zip")
+        with open(accounts_only_bad_path, "wb") as handle:
+            handle.write(
+                rewrite_manifest_bytes(
+                    accounts_only_raw,
+                    lambda obj: obj["contents"].update(
+                        {"ledger_file": None, "ledger_format": None}
+                    ),
+                )
+            )
+        rc, out, _err = _run_cli(validate_ledger_package.main, ["--input", accounts_only_bad_path])
+        payload = json.loads(out)
+        _assert(
+            rc == 1
+            and any(
+                item["code"] == "LEDGER_PKG_ERR:invalid_manifest"
+                for item in payload["errors"]
+            ),
+            "omitted ledger member was accepted with explicit null keys",
+        )
+        cases.append("contents_omitted_member")
+
+        # No ledger member: photos.csv with any mapping is invalid_manifest in step 4.
+        no_ledger_photos_csv = ledger_common.write_csv_bytes(
+            ledger_common.PHOTO_PHOTOS_HEADERS,
+            [["1", "1", "photos/0001/missing.png", "0" * 64]],
+            include_bom=False,
+        )
+        no_ledger_entries = []
+        for name, data in zip_entries(accounts_only_raw):
+            if name == "manifest.json":
+                obj = json.loads(data.decode("utf-8"))
+                obj["contents"]["photos_manifest"] = "photos.csv"
+                data = ledger_common.pkg_json_bytes(obj)
+            no_ledger_entries.append((name, data))
+        no_ledger_entries.append(("photos.csv", no_ledger_photos_csv))
+        no_ledger_photos_path = os.path.join(tmp, "no-ledger-photos-mapping.zip")
+        with open(no_ledger_photos_path, "wb") as handle:
+            handle.write(build_zip_entries(no_ledger_entries))
+        rc, out, _err = _run_cli(
+            validate_ledger_package.main,
+            ["--input", no_ledger_photos_path],
+        )
+        payload = json.loads(out)
+        _assert(
+            rc == 1
+            and len(payload["errors"]) >= 1
+            and payload["errors"][0]["code"] == "LEDGER_PKG_ERR:invalid_manifest",
+            "no-ledger photos.csv mapping did not fail first as invalid_manifest",
+        )
+        cases.append("no_ledger_photos_csv_mapping")
+
+        # Conversion and export audit validate their complete element schemas.
+        conversion_mutators = (
+            lambda obj: obj["conversion"].__setitem__("missing_fields_declared", [123]),
+            lambda obj: obj["conversion"].__setitem__("missing_fields_declared", ["unknown_field"]),
+            lambda obj: obj["conversion"].__setitem__(
+                "missing_fields_declared", ["category", "category"]
+            ),
+            lambda obj: obj["conversion"].__setitem__(
+                "missing_fields_declared", ["category"] * 33
+            ),
+            lambda obj: obj["conversion"].__setitem__("inferred_count", "1"),
+            lambda obj: obj["conversion"].pop("source_kind"),
+        )
+        for index, mutate in enumerate(conversion_mutators):
+            bad_conversion_path = os.path.join(tmp, "bad-conversion-%d.zip" % index)
+            with open(bad_conversion_path, "wb") as handle:
+                handle.write(rewrite_manifest_bytes(raw_package, mutate))
+            rc, out, _err = _run_cli(validate_ledger_package.main, ["--input", bad_conversion_path])
+            payload = json.loads(out)
+            _assert(
+                rc == 1
+                and any(
+                    item["code"] == "LEDGER_PKG_ERR:invalid_manifest"
+                    for item in payload["errors"]
+                ),
+                "standalone validator accepted an invalid conversion field",
+            )
+        cases.append("conversion_schema")
+
+        def make_export_manifest(obj):
+            obj["kind"] = "export"
+            obj.pop("conversion", None)
+            obj["export_audit"] = {
+                "missing_count": 0,
+                "unsupported_count": 0,
+                "missing_photos": [],
+                "unsupported_photos": [],
+                "invalid_refs": [],
+            }
+
+        export_raw = rewrite_manifest_bytes(raw_package, make_export_manifest)
+        export_path = os.path.join(tmp, "valid-export.zip")
+        with open(export_path, "wb") as handle:
+            handle.write(export_raw)
+        rc, out, _err = _run_cli(validate_ledger_package.main, ["--input", export_path])
+        _assert(rc == 0 and json.loads(out)["ok"], "valid export package validation failed")
+
+        def skip_item(
+            reason,
+            data_row=1,
+            key="synthetic.jpg",
+            source_order=1,
+            source_index=0,
+        ):
+            return {
+                "data_row": data_row,
+                "source_order": source_order,
+                "source_index": source_index,
+                "detail_id": None,
+                "source_batch_id": 0,
+                "key": key,
+                "reason": reason,
+            }
+
+        def set_audit_wrong_count(obj):
+            obj["export_audit"]["missing_count"] = 1
+
+        def set_audit_bad_reason(obj):
+            obj["export_audit"]["missing_count"] = 1
+            obj["export_audit"]["missing_photos"] = [skip_item("unsupported_format")]
+
+        def set_audit_bad_row(obj):
+            obj["export_audit"]["missing_count"] = 1
+            obj["export_audit"]["missing_photos"] = [skip_item("missing_file", data_row=99)]
+
+        def set_audit_bad_key(obj):
+            obj["export_audit"]["invalid_refs"] = [
+                skip_item("invalid_img_json", key="not-empty")
+            ]
+
+        def set_audit_empty_key(obj):
+            obj["export_audit"]["missing_count"] = 1
+            obj["export_audit"]["missing_photos"] = [skip_item("missing_file", key="")]
+
+        def set_audit_over_limit(obj):
+            obj["export_audit"]["missing_count"] = 5001
+            obj["export_audit"]["missing_photos"] = [
+                skip_item("missing_file") for _index in range(5001)
+            ]
+
+        export_mutators = (
+            set_audit_wrong_count,
+            set_audit_bad_reason,
+            set_audit_bad_row,
+            set_audit_bad_key,
+            set_audit_empty_key,
+            set_audit_over_limit,
+        )
+        valid_audit_path = os.path.join(tmp, "valid-export-audit-item.zip")
+        with open(valid_audit_path, "wb") as handle:
+            handle.write(
+                rewrite_manifest_bytes(
+                    export_raw,
+                    lambda obj: obj["export_audit"].update(
+                        {
+                            "missing_count": 1,
+                            "missing_photos": [skip_item("missing_file")],
+                        }
+                    ),
+                )
+            )
+        rc, out, _err = _run_cli(validate_ledger_package.main, ["--input", valid_audit_path])
+        _assert(rc == 0 and json.loads(out)["ok"], "valid export audit skip item was rejected")
+        for index, mutate in enumerate(export_mutators):
+            bad_audit_path = os.path.join(tmp, "bad-export-audit-%d.zip" % index)
+            with open(bad_audit_path, "wb") as handle:
+                handle.write(rewrite_manifest_bytes(export_raw, mutate))
+            rc, out, _err = _run_cli(validate_ledger_package.main, ["--input", bad_audit_path])
+            payload = json.loads(out)
+            _assert(
+                rc == 1
+                and any(
+                    item["code"] == "LEDGER_PKG_ERR:invalid_manifest"
+                    for item in payload["errors"]
+                ),
+                "standalone validator accepted an invalid export_audit",
+            )
+        cases.append("export_audit_schema")
+
+        # Whole-row invalid_img_json requires both positions to be null.
+        def invalid_img_json_fixed_vector(obj):
+            obj["export_audit"]["invalid_refs"] = [
+                skip_item(
+                    "invalid_img_json",
+                    key="",
+                    source_order=None,
+                    source_index=None,
+                )
+            ]
+
+        invalid_img_json_path = os.path.join(tmp, "valid-invalid-img-json-vector.zip")
+        with open(invalid_img_json_path, "wb") as handle:
+            handle.write(rewrite_manifest_bytes(export_raw, invalid_img_json_fixed_vector))
+        rc, out, _err = _run_cli(
+            validate_ledger_package.main,
+            ["--input", invalid_img_json_path],
+        )
+        _assert(
+            rc == 0 and json.loads(out)["ok"],
+            "valid invalid_img_json fixed vector was rejected",
+        )
+        invalid_img_json_mutators = (
+            lambda obj: obj["export_audit"].update(
+                {"invalid_refs": [skip_item("invalid_img_json", key="")]}
+            ),
+            lambda obj: obj["export_audit"].update(
+                {
+                    "invalid_refs": [
+                        skip_item(
+                            "invalid_img_json",
+                            key="",
+                            source_order=None,
+                            source_index=0,
+                        )
+                    ]
+                }
+            ),
+        )
+        for index, mutate in enumerate(invalid_img_json_mutators):
+            bad_invalid_img_json_path = os.path.join(
+                tmp,
+                "bad-invalid-img-json-vector-%d.zip" % index,
+            )
+            with open(bad_invalid_img_json_path, "wb") as handle:
+                handle.write(rewrite_manifest_bytes(export_raw, mutate))
+            rc, out, _err = _run_cli(
+                validate_ledger_package.main,
+                ["--input", bad_invalid_img_json_path],
+            )
+            payload = json.loads(out)
+            _assert(
+                rc == 1
+                and any(
+                    item["code"] == "LEDGER_PKG_ERR:invalid_manifest"
+                    for item in payload["errors"]
+                ),
+                "invalid_img_json with non-null positions was accepted",
+            )
+        cases.append("export_audit_invalid_img_json_vector")
+
+        # inspect_source covers CSV, XLSX, and ZIP without leaking the input path.
+        rc, out, _err = _run_cli(inspect_source.main, ["--input", source_path])
+        payload = json.loads(out)
+        _assert(
+            rc == 0
+            and payload["source_kind"] == "csv"
+            and payload["encoding"] == "utf-8-sig"
+            and payload["columns"] == header
+            and payload["sample_shape"]["data_rows"] == 5
+            and tmp not in out,
+            "inspect_source CSV output or privacy mismatch",
+        )
+        xlsx_path = os.path.join(tmp, "source.xlsx")
+        with open(xlsx_path, "wb") as handle:
+            handle.write(ledger_common.write_xlsx_bytes(header, source_rows))
+        rc, out, _err = _run_cli(inspect_source.main, ["--input", xlsx_path])
+        payload = json.loads(out)
+        _assert(rc == 0 and payload["source_kind"] == "xlsx", "inspect_source XLSX support mismatch")
+        rc, out, _err = _run_cli(inspect_source.main, ["--input", package_path])
+        payload = json.loads(out)
+        _assert(
+            rc == 0
+            and payload["source_kind"] == "zip"
+            and payload["photo_hints"]["has_photos"] is True
+            and payload["photo_hints"]["photo_count"] == 1,
+            "inspect_source ZIP photo hints mismatch",
+        )
+        cases.append("inspect_source_formats")
+
+        # zip-slip is rejected before any content processing.
+        slip_path = os.path.join(tmp, "zip-slip-source.zip")
+        with zipfile.ZipFile(slip_path, "w") as archive:
+            archive.writestr("../escape.csv", b"a,b\n1,2\n")
+        rc, out, _err = _run_cli(inspect_source.main, ["--input", slip_path])
+        payload = json.loads(out)
+        _assert(rc == 2 and payload["error_code"] == "unsafe_path", "inspect_source zip-slip mismatch")
+        rc, out, _err = _run_cli(validate_ledger_package.main, ["--input", slip_path])
+        payload = json.loads(out)
+        _assert(
+            rc == 2 and any("unsafe_path" in item["code"] for item in payload["errors"]),
+            "validate_ledger_package zip-slip mismatch",
+        )
+        cases.append("zip_slip")
+
+        # A no-photo ZIP source falls back to the local photo directory.
+        no_photo_zip_path = os.path.join(tmp, "source-without-photos.zip")
+        with zipfile.ZipFile(no_photo_zip_path, "w") as archive:
+            archive.writestr("bill.csv", source_raw)
+        no_photo_zip_raw = open(no_photo_zip_path, "rb").read()
+        no_photo_draft = mapping_draft_for(no_photo_zip_raw, header, source_format="zip")
+        no_photo_draft_path = os.path.join(tmp, "no-photo.mapping.draft.json")
+        no_photo_confirmed_path = os.path.join(tmp, "no-photo.mapping.confirmed.json")
+        _write_json_file(no_photo_draft_path, no_photo_draft)
+        rc, _out, _err = run_with_tty(
+            safe_convert.main,
+            [
+                "confirm-package",
+                "--source", no_photo_zip_path,
+                "--draft", no_photo_draft_path,
+                "--context", context_path,
+                "--out", no_photo_confirmed_path,
+            ],
+            "CONFIRM\n",
+        )
+        _assert(rc == 0, "no-photo ZIP mapping confirmation failed")
+        no_photo_pkg = os.path.join(tmp, "no-photo-source-package.zip")
+        no_photo_receipt = os.path.join(tmp, "no-photo-source-receipt.json")
+        rc, out, _err = _run_cli(
+            build_ledger_package.main,
+            [
+                "--source", no_photo_zip_path,
+                "--mapping", no_photo_confirmed_path,
+                "--context", context_path,
+                "--photos-dir", os.path.join(tmp, "photos-input"),
+                "--out", no_photo_pkg,
+                "--receipt", no_photo_receipt,
+            ],
+        )
+        payload = _last_json_line(out)
+        _assert(
+            rc == 0
+            and payload["stats"]["photos_included"] == 1
+            and payload["stats"]["included_photo_bytes"] == len(photo_bytes),
+            "no-photo ZIP did not fall back to --photos-dir",
+        )
+        no_photo_receipt_obj = json.loads(open(no_photo_receipt, encoding="utf-8").read())
+        _assert(
+            "photos.csv" in no_photo_receipt_obj["members_sha256"]
+            and any(name.startswith("photos/") for name in no_photo_receipt_obj["members_sha256"]),
+            "no-photo ZIP fallback omitted photo members",
+        )
+        with zipfile.ZipFile(no_photo_pkg, "r") as archive:
+            no_photo_manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
+        _assert(
+            no_photo_manifest["contents"].get("photos_manifest") == "photos.csv"
+            and no_photo_manifest["stats"]["photos_included"] == 1
+            and no_photo_manifest["stats"]["photo_bytes"] == len(photo_bytes),
+            "no-photo ZIP fallback manifest stats mismatch",
+        )
+        rc, out, _err = _run_cli(validate_ledger_package.main, ["--input", no_photo_pkg])
+        _assert(rc == 0 and json.loads(out)["ok"], "no-photo ZIP fallback package validation failed")
+        cases.append("no_photo_zip_with_photos_dir")
+
+        # A ZIP source with photos works directly and conflicts with --photos-dir.
+        zip_source_path = os.path.join(tmp, "source-with-photos.zip")
+        with zipfile.ZipFile(zip_source_path, "w") as archive:
+            archive.writestr("bill.csv", source_raw)
+            archive.writestr("photos/r1/1.png", photo_bytes)
+        zip_source_raw = open(zip_source_path, "rb").read()
+        zip_mapping_draft = mapping_draft_for(zip_source_raw, header, source_format="zip")
+        zip_mapping_draft_path = os.path.join(tmp, "zip.mapping.draft.json")
+        zip_mapping_confirmed_path = os.path.join(tmp, "zip.mapping.confirmed.json")
+        _write_json_file(zip_mapping_draft_path, zip_mapping_draft)
+        rc, _out, _err = run_with_tty(
+            safe_convert.main,
+            [
+                "confirm-package",
+                "--source", zip_source_path,
+                "--draft", zip_mapping_draft_path,
+                "--context", context_path,
+                "--out", zip_mapping_confirmed_path,
+            ],
+            "CONFIRM\n",
+        )
+        _assert(rc == 0, "ZIP source mapping confirmation failed")
+        zip_pkg = os.path.join(tmp, "zip-source-package.zip")
+        zip_receipt = os.path.join(tmp, "zip-source-receipt.json")
+        rc, out, _err = _run_cli(
+            build_ledger_package.main,
+            [
+                "--source", zip_source_path,
+                "--mapping", zip_mapping_confirmed_path,
+                "--context", context_path,
+                "--out", zip_pkg,
+                "--receipt", zip_receipt,
+            ],
+        )
+        _assert(rc == 0 and _last_json_line(out)["stats"]["photos_included"] == 1,
+                "source ZIP photos were not packaged")
+        rc, out, _err = _run_cli(
+            build_ledger_package.main,
+            [
+                "--source", zip_source_path,
+                "--mapping", zip_mapping_confirmed_path,
+                "--context", context_path,
+                "--photos-dir", os.path.join(tmp, "photos-input"),
+                "--out", os.path.join(tmp, "conflict.zip"),
+                "--receipt", os.path.join(tmp, "conflict.json"),
+            ],
+        )
+        _assert(rc == 2 and _last_json_line(out)["error_code"] == "conflicting_photo_sources",
+                "ZIP photos and --photos-dir conflict mismatch")
+        cases.append("conflicting_photo_sources")
+
+        # Declaring photos_manifest without photos.csv is invalid_manifest before orphan_photo.
+        zip_package_raw = open(zip_pkg, "rb").read()
+        missing_photos_csv_entries = [
+            (name, data)
+            for name, data in zip_entries(zip_package_raw)
+            if name != "photos.csv"
+        ]
+        missing_photos_csv_path = os.path.join(tmp, "photos-manifest-missing-csv.zip")
+        with open(missing_photos_csv_path, "wb") as handle:
+            handle.write(build_zip_entries(missing_photos_csv_entries))
+        rc, out, _err = _run_cli(
+            validate_ledger_package.main,
+            ["--input", missing_photos_csv_path],
+        )
+        payload = json.loads(out)
+        _assert(
+            rc == 1
+            and len(payload["errors"]) >= 1
+            and payload["errors"][0]["code"] == "LEDGER_PKG_ERR:invalid_manifest",
+            "missing photos.csv did not fail first as invalid_manifest",
+        )
+        cases.append("photos_manifest_missing_csv")
+
+        # A source ZIP photo rewrite must be rejected even when package and receipt agree.
+        with zipfile.ZipFile(io.BytesIO(zip_package_raw), "r") as archive:
+            zip_package_files = {
+                name: archive.read(name)
+                for name in archive.namelist()
+            }
+        old_photo_path = next(
+            name for name in zip_package_files if name.startswith("photos/")
+        )
+        rewritten_photo = _make_png("coherent-source-rewrite")
+        old_photo_sha = _sha256_bytes(photo_bytes)
+        new_photo_sha = _sha256_bytes(rewritten_photo)
+
+        def mutate_coherent_source_photo(name, data):
+            if name == "manifest.json":
+                obj = json.loads(data.decode("utf-8"))
+                obj["stats"]["photo_bytes"] = len(rewritten_photo)
+                return ledger_common.pkg_json_bytes(obj)
+            if name == "photos.csv":
+                lines = data.splitlines(keepends=True)
+                for index, line in enumerate(lines):
+                    body = line.rstrip(b"\r\n")
+                    if body.endswith(old_photo_sha.encode("ascii")):
+                        line_ending = line[len(body):]
+                        lines[index] = (
+                            body[: -len(old_photo_sha)]
+                            + new_photo_sha.encode("ascii")
+                            + line_ending
+                        )
+                return b"".join(lines)
+            if name == old_photo_path:
+                return rewritten_photo
+            return data
+
+        coherent_source_pkg = rewrite_zip(zip_package_raw, mutate_coherent_source_photo)
+        coherent_source_pkg_path = os.path.join(tmp, "coherent-source-photo-rewrite.zip")
+        with open(coherent_source_pkg_path, "wb") as handle:
+            handle.write(coherent_source_pkg)
+        coherent_source_files = {
+            name: data
+            for name, data in zip_entries(coherent_source_pkg)
+        }
+        coherent_source_receipt = json.loads(open(zip_receipt, encoding="utf-8").read())
+        coherent_source_receipt["package_zip_sha256"] = _sha256_bytes(coherent_source_pkg)
+        coherent_source_receipt["members_sha256"] = ledger_common.pkg_member_sha_map(
+            coherent_source_files
+        )
+        coherent_source_receipt_path = os.path.join(
+            tmp, "coherent-source-photo-rewrite.receipt.json"
+        )
+        _write_json_file(coherent_source_receipt_path, coherent_source_receipt)
+        rc, out, _err = _run_cli(
+            validate_ledger_package.main,
+            ["--input", coherent_source_pkg_path],
+        )
+        _assert(
+            rc == 0 and json.loads(out)["ok"],
+            "coherent photo rewrite package was not valid: " + out,
+        )
+        rc, out, _err = _run_cli(
+            safe_convert.main,
+            [
+                "verify-package",
+                "--source", zip_source_path,
+                "--mapping", zip_mapping_confirmed_path,
+                "--context", context_path,
+                "--package", coherent_source_pkg_path,
+                "--receipt", coherent_source_receipt_path,
+            ],
+        )
+        payload = _last_json_line(out)
+        _assert(
+            rc == 1
+            and payload["error_code"] == "artifact_mismatch"
+            and all(payload["checks"].values()),
+            "coherent source ZIP photo rewrite was not rejected by source recomputation",
+        )
+        cases.append("source_zip_photo_rewrite")
+
+        # Missing category/time remain blank/date-only instead of being fabricated.
+        gap_header = ["日期", "类型", "金额", "账户"]
+        gap_rows = [["2026-08-15", "支出", "1.00", "示例银行卡"]]
+        gap_source_path = os.path.join(tmp, "gap.csv")
+        gap_source_raw = ledger_common.write_csv_bytes(gap_header, gap_rows, include_bom=True)
+        with open(gap_source_path, "wb") as handle:
+            handle.write(gap_source_raw)
+        gap_targets = {}
+        for name in ledger_common.STANDARD_HEADERS:
+            gap_targets[name] = None
+        gap_targets.update({
+            "日期": "日期",
+            "类型": "类型",
+            "金额": "金额",
+            "账户": "账户",
+        })
+        gap_mapping = {
+            "schema": ledger_common.PKG_MAPPING_SCHEMA,
+            "mapping_id": "synthetic-missing-fields",
+            "mapping_version": 1,
+            "status": "draft",
+            "source_format": "csv",
+            "source_header_row": 1,
+            "source_file_sha256": _sha256_bytes(gap_source_raw),
+            "source_header_sha256": ledger_common.canonical_header_sha256(tuple(gap_header)),
+            "context_sha256": _sha256_bytes(context_raw),
+            "target_columns": gap_targets,
+            "constants": {},
+            "ignored_columns": [],
+            "enums": {},
+            "amount_strategy": {"mode": "direct"},
+            "date_strategy": {"mode": "date_only"},
+            "exclude_rules": [],
+            "ambiguities": [],
+            "missing_fields_declared": ["category", "time"],
+            "inferred_fields": [],
+        }
+        gap_draft_path = os.path.join(tmp, "gap.draft.json")
+        gap_confirmed_path = os.path.join(tmp, "gap.confirmed.json")
+        _write_json_file(gap_draft_path, gap_mapping)
+        rc, _out, _err = run_with_tty(
+            safe_convert.main,
+            [
+                "confirm-package",
+                "--source", gap_source_path,
+                "--draft", gap_draft_path,
+                "--context", context_path,
+                "--out", gap_confirmed_path,
+            ],
+            "CONFIRM\n",
+        )
+        _assert(rc == 0, "explicit missing category/time mapping failed confirmation")
+        gap_pkg = os.path.join(tmp, "gap.zip")
+        gap_receipt = os.path.join(tmp, "gap-receipt.json")
+        rc, _out, _err = _run_cli(
+            build_ledger_package.main,
+            [
+                "--source", gap_source_path,
+                "--mapping", gap_confirmed_path,
+                "--context", context_path,
+                "--out", gap_pkg,
+                "--receipt", gap_receipt,
+            ],
+        )
+        _assert(rc == 0, "explicit missing category/time package build failed")
+        with zipfile.ZipFile(gap_pkg, "r") as archive:
+            gap_version, gap_out_header, gap_out_rows = ledger_common.read_csv_bytes_ex(
+                archive.read("ledger.csv")
+            )
+        _assert(
+            gap_version == "v1"
+            and gap_out_header == ledger_common.STANDARD_HEADERS
+            and gap_out_rows[0][1][1] == "2026-08-15"
+            and gap_out_rows[0][1][2] == ""
+            and gap_out_rows[0][1][3] == "",
+            "missing category/time were fabricated instead of left explicit",
+        )
+        cases.append("explicit_missing_fields")
+
+        # Unified photos.csv uses an exact 8 MiB cap; legacy packages keep 1 MiB.
+        photos_csv_header = ledger_common.write_csv_bytes(
+            ledger_common.PHOTO_PHOTOS_HEADERS,
+            [],
+            include_bom=False,
+        )
+        exact_photos_csv = photos_csv_header + b"\n" * (
+            ledger_common.PKG_PHOTOS_CSV_MAX_BYTES - len(photos_csv_header)
+        )
+        oversized_photos_csv = exact_photos_csv + b"\n"
+        exact_photos_pkg = package_with_padded_photos_csv(raw_package, exact_photos_csv)
+        oversized_photos_pkg = package_with_padded_photos_csv(
+            raw_package, oversized_photos_csv
+        )
+        exact_photos_pkg_path = os.path.join(tmp, "photos-csv-8mib-boundary.zip")
+        oversized_photos_pkg_path = os.path.join(tmp, "photos-csv-over-8mib.zip")
+        with open(exact_photos_pkg_path, "wb") as handle:
+            handle.write(exact_photos_pkg)
+        with open(oversized_photos_pkg_path, "wb") as handle:
+            handle.write(oversized_photos_pkg)
+        rc, out, _err = _run_cli(
+            validate_ledger_package.main,
+            ["--input", exact_photos_pkg_path],
+        )
+        _assert(rc == 0 and json.loads(out)["ok"], "photos.csv exact 8 MiB boundary was rejected")
+        rc, out, _err = _run_cli(
+            validate_ledger_package.main,
+            ["--input", oversized_photos_pkg_path],
+        )
+        payload = json.loads(out)
+        _assert(
+            rc == 2
+            and any(
+                item["code"] == "LEDGER_PKG_ERR:file_too_large"
+                for item in payload["errors"]
+            ),
+            "photos.csv above 8 MiB did not return file_too_large",
+        )
+        _assert(
+            ledger_common.read_pkg_photos_csv(
+                exact_photos_csv,
+                max_bytes=ledger_common.PKG_PHOTOS_CSV_MAX_BYTES,
+            )
+            == [],
+            "photos.csv parser rejected exact 8 MiB input",
+        )
+        parser_rejected = False
+        try:
+            ledger_common.read_pkg_photos_csv(
+                oversized_photos_csv,
+                max_bytes=ledger_common.PKG_PHOTOS_CSV_MAX_BYTES,
+            )
+        except ledger_common.LedgerIOError as exc:
+            parser_rejected = exc.code == "file_too_large"
+        _assert(parser_rejected, "photos.csv parser accepted more than 8 MiB")
+        legacy_large_photos = build_zip_entries([
+            ("ledger.csv", b"x"),
+            ("photos.csv", b"x" * (2 * 1024 * 1024)),
+        ])
+        legacy_rejected = False
+        try:
+            ledger_common.inspect_zip_bytes(legacy_large_photos)
+        except ledger_common.LedgerIOError as exc:
+            legacy_rejected = exc.code == "file_too_large"
+        _assert(
+            legacy_rejected,
+            "legacy photo-package photos.csv 1 MiB cap changed",
+        )
+        cases.append("photos_csv_boundary")
+
+        # Legacy photo-package validation remains supported by the new validator.
+        legacy_dir = tempfile.mkdtemp(prefix="rstar-ledger-legacy-selftest-")
+        try:
+            materialize_examples.materialize(legacy_dir)
+            legacy_pkg = os.path.join(legacy_dir, "photo-package-sample.zip")
+            rc, out, _err = _run_cli(validate_ledger_package.main, ["--input", legacy_pkg])
+            payload = json.loads(out)
+            _assert(
+                rc == 0
+                and payload["ok"]
+                and payload["format"] == ledger_common.PHOTO_PACKAGE_FORMAT,
+                "legacy photo-package validation through new validator failed",
+            )
+        finally:
+            shutil.rmtree(legacy_dir, ignore_errors=True)
+        cases.append("legacy_photo_package")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return len(cases)
+
+
 def main(argv):
     root = os.getcwd()
     idx = 0
@@ -6778,7 +8250,13 @@ def main(argv):
             sys.stderr.write("FAIL: " + str(exc) + "\n")
             return 1
         try:
-            digest, photo_digest, v2_digest, photo_v2_digest = test_spec_checksum(layout)
+            (
+                digest,
+                photo_digest,
+                v2_digest,
+                photo_v2_digest,
+                ledger_package_digest,
+            ) = test_spec_checksum(layout)
             test_skill_version_compat(layout)
             n_scripts = test_ast_purity(layout)
             test_materialize_examples_unit(layout)
@@ -6804,6 +8282,7 @@ def main(argv):
             n_photo_examples = test_photo_examples(layout)
             n_photo_vectors = test_photo_vectors(layout)
             n_account_vectors = test_account_init(layout)
+            n_ledger_packages = test_ledger_packages(layout)
         except TestFailure as exc:
             sys.stderr.write("FAIL: " + str(exc) + "\n")
             return 1
@@ -6817,8 +8296,9 @@ def main(argv):
     sys.stdout.write("photo-package-v1.md sha256: %s\n" % photo_digest)
     sys.stdout.write("photo-package-v2.md sha256: %s\n" % photo_v2_digest)
     sys.stdout.write("standard-ledger-v2.md sha256: %s\n" % v2_digest)
+    sys.stdout.write("ledger-package-v1.md sha256: %s\n" % ledger_package_digest)
     sys.stdout.write(
-        "self_test (%s): PASS (scripts=%d, samples=%d, vectors=%d, security=%d, roundtrip_privacy=%d, strict_context=%d, wizard=%d, safe_convert=%d, legacy_adapters=%d, photo_examples=%d, photo_vectors=%d, account_vectors=%d)\n"
+        "self_test (%s): PASS (scripts=%d, samples=%d, vectors=%d, security=%d, roundtrip_privacy=%d, strict_context=%d, wizard=%d, safe_convert=%d, legacy_adapters=%d, photo_examples=%d, photo_vectors=%d, account_vectors=%d, ledger_packages=%d)\n"
         % (
             layout["mode"],
             n_scripts,
@@ -6833,6 +8313,7 @@ def main(argv):
             n_photo_examples,
             n_photo_vectors,
             n_account_vectors,
+            n_ledger_packages,
         )
     )
     return 0
