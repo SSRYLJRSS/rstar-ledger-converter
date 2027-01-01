@@ -3,7 +3,7 @@ name: rstar-ledger-converter
 description: "把第三方账单或旧版 Rstar 导出整理为 R星可导入的标准账单或统一账单包；纯格式文档，说明 18 列 standard-ledger-v1、29 列 standard-ledger-v2、rstar-account-init-v1 与 ledger-package-v1，指导用户在本机只读探查、确认列映射、用现有工具写一次性脚本转换，并对行数与金额分项对账；不内置脚本，不联网，不发送真实账单，不以猜测补齐缺失项。"
 compatibility: "纯文本格式文档，无内置脚本或第三方依赖；仅在本机使用用户 Agent 的现有工具，不联网、不外发真实账单。"
 slug: rstar-ledger-converter
-version: 3.0.0
+version: 3.0.1
 displayName: "R星账单转换"
 summary: "纯文本格式文档：说明 18 列 standard-ledger-v1、29 列 standard-ledger-v2、账户初始化与统一 ledger-package-v1，指导本机 Agent 用自身工具探查、确认映射、转换并对账；不含脚本，不联网，App 只读预检后确认导入。"
 license: LicenseRef-MITNC-1.0
